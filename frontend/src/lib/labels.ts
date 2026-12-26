@@ -14,10 +14,10 @@ import type { Symbol } from "@/components/ModuleMark";
 import { plural } from "./utils";
 
 export const VERDICT: Record<Verdict, { symbol: Symbol; band: string }> = {
-  "High risk": { symbol: "risk", band: "bg-risk text-white on-dark" },
-  Suspicious: { symbol: "warning", band: "bg-tape text-ink-deep" },
-  Inconclusive: { symbol: "question", band: "bg-unknown text-white on-dark" },
-  "No strong warning observed": { symbol: "ring", band: "bg-calm text-white on-dark" },
+  "High risk": { symbol: "risk", band: "danger" },
+  Suspicious: { symbol: "warning", band: "caution" },
+  Inconclusive: { symbol: "question", band: "uncertain" },
+  "No strong warning observed": { symbol: "ring", band: "calm" },
 };
 
 export const CANDIDATE: Record<CandidateType, string> = {

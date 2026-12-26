@@ -1,3 +1,5 @@
+import { ArrowRight, EyeOff, Globe2, SlidersHorizontal } from "lucide-react";
+import { Steps } from "@/components/Steps";
 import { useState } from "react";
 import { Permissions } from "./Permissions";
 import type { Problem } from "./useScan";
@@ -35,121 +37,131 @@ export function PreviewScreen({ preview, busy, problem, onAnalyze, onRestart }: 
   const chosen = candidates.find((c) => c.candidate_id === chosenId && c.selectable);
 
   return (
-    <main className="mx-auto w-full max-w-4xl flex-1 px-5 py-8 sm:px-8 sm:py-12">
-      <ScreenTitle>{title(preview, usable)}</ScreenTitle>
+    <main className="flow shell">
+      <Steps current={1} />
+      <div className="panel review">
+        <ScreenTitle>{title(preview, usable)}</ScreenTitle>
 
-      {several ? (
-        <fieldset className="mt-6">
-          <legend className="text-quiet mb-3">
-            The image holds {candidates.length} codes. Only web addresses can be checked.
-          </legend>
-          <div className="grid gap-3">
-            {candidates.map((candidate, index) => (
-              <label
-                key={candidate.candidate_id}
-                className={cn(
-                  "border-line grid grid-cols-[auto_1fr] items-start gap-x-4 border-2 p-4",
-                  candidate.selectable ? "cursor-pointer" : "bg-mist",
-                  chosenId === candidate.candidate_id && "border-ink bg-mist",
-                )}
-              >
-                <input
-                  type="radio"
-                  name="candidate"
-                  className="accent-ink mt-1 size-5"
-                  disabled={!candidate.selectable || busy}
-                  checked={chosenId === candidate.candidate_id}
-                  onChange={() => {
-                    setChosenId(candidate.candidate_id);
-                    setAllowed(NOTHING);
-                  }}
-                />
-                <span className="min-w-0">
-                  <span className="block font-bold">
-                    Code {index + 1}: {CANDIDATE[candidate.type]}
-                    {!candidate.selectable && ", not analyzable"}
-                  </span>
-                  <Address
-                    className="block text-lg"
-                    address={candidate.masked_label}
-                    domain={candidate.registrable_domain}
-                  />
-                  {!candidate.selectable && (
-                    <span className="text-quiet block">{candidate.reason}</span>
+        {several ? (
+          <fieldset className="mt-6">
+            <legend className="text-quiet mb-3">
+              The image holds {candidates.length} codes. Only web addresses can be checked.
+            </legend>
+            <div className="grid gap-3">
+              {candidates.map((candidate, index) => (
+                <label
+                  key={candidate.candidate_id}
+                  className={cn(
+                    "border-line rounded-xl grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-4 border p-4",
+                    candidate.selectable ? "cursor-pointer" : "bg-mist",
+                    chosenId === candidate.candidate_id && "border-ink bg-mist",
                   )}
-                </span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-      ) : (
-        candidates[0] && (
-          <div className="bg-mist mt-5 p-5 sm:p-7">
-            <Address
-              className="block text-2xl leading-snug sm:text-3xl"
-              address={candidates[0].masked_label}
-              domain={candidates[0].registrable_domain}
-            />
-            <p className="text-quiet mt-3">
-              {candidates[0].selectable
-                ? "Nothing has been contacted yet. Private-looking parts are shown as ***."
-                : candidates[0].reason}
-            </p>
-          </div>
-        )
-      )}
-
-      {chosen && (
-        <section aria-labelledby="permissions" className="mt-10">
-          <h2 id="permissions" className="text-2xl font-bold">
-            Choose who may be contacted
-          </h2>
-          {chosen.disclosures.length > 0 ? (
-            <>
-              <p className="mt-1 mb-4 max-w-[65ch]">
-                Everything is off until you allow it. QRShield still inspects the address itself if
-                you allow nothing.
-              </p>
-              <Permissions
-                options={chosen.disclosures}
-                allowed={allowed}
-                onChange={setAllowed}
-                disabled={busy}
-              />
-            </>
-          ) : (
-            <p className="mt-1 max-w-[65ch]">
-              No outside checks are set up. QRShield will only inspect the address itself, so the
-              result will be partial.
-            </p>
-          )}
-        </section>
-      )}
-
-      {problem && (
-        <Message tone="error" className="mt-6">
-          {problem.message}
-        </Message>
-      )}
-      <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">
-        {usable > 0 && (
-          <Button
-            disabled={!chosen || busy}
-            onClick={() => chosen && onAnalyze(chosen, allowed)}
-            className="text-lg"
-          >
-            {busy
-              ? "Starting…"
-              : !chosen
-                ? "Analyze"
-                : allowed.size
-                  ? `Analyze with ${plural(allowed.size, "recipient")} allowed`
-                  : "Analyze without outside checks"}
-          </Button>
+                >
+                  <input
+                    type="radio"
+                    name="candidate"
+                    className="accent-ink mt-1 size-5"
+                    disabled={!candidate.selectable || busy}
+                    checked={chosenId === candidate.candidate_id}
+                    onChange={() => {
+                      setChosenId(candidate.candidate_id);
+                      setAllowed(NOTHING);
+                    }}
+                  />
+                  <span className="min-w-0">
+                    <span className="block font-bold">
+                      Code {index + 1}: {CANDIDATE[candidate.type]}
+                      {!candidate.selectable && ", not analyzable"}
+                    </span>
+                    <Address
+                      className="block text-lg"
+                      address={candidate.masked_label}
+                      domain={candidate.registrable_domain}
+                    />
+                    {!candidate.selectable && (
+                      <span className="text-quiet block">{candidate.reason}</span>
+                    )}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        ) : (
+          candidates[0] && (
+            <div className="target">
+              <Globe2 size={23} className="text-ink mt-1" aria-hidden />
+              <div className="min-w-0">
+                <Address
+                  className="block text-xl leading-snug sm:text-2xl"
+                  address={candidates[0].masked_label}
+                  domain={candidates[0].registrable_domain}
+                />
+                <p className="text-quiet mt-2 text-sm flex gap-2 items-center">
+                  <EyeOff size={15} aria-hidden />
+                  {candidates[0].selectable
+                    ? "Nothing has been contacted yet. Private-looking parts are shown as ***."
+                    : candidates[0].reason}
+                </p>
+              </div>
+            </div>
+          )
         )}
-        <Button variant={usable ? "text" : "primary"} disabled={busy} onClick={onRestart}>
-          Use another code or address
-        </Button>
+
+        {chosen && (
+          <section aria-labelledby="permissions" className="mt-7">
+            <h2 id="permissions" className="flex items-center gap-2 text-xl">
+              <SlidersHorizontal aria-hidden size={19} className="text-ink" />
+              Choose who may be contacted
+            </h2>
+            {chosen.disclosures.length > 0 ? (
+              <>
+                <p className="text-quiet text-sm mt-2 mb-5">
+                  Everything is off until you allow it. QRShield still inspects the address itself
+                  if you allow nothing.
+                </p>
+                <Permissions
+                  options={chosen.disclosures}
+                  allowed={allowed}
+                  onChange={setAllowed}
+                  disabled={busy}
+                />
+              </>
+            ) : (
+              <p className="mt-1 max-w-[65ch]">
+                No outside checks are set up. QRShield will only inspect the address itself, so the
+                result will be partial.
+              </p>
+            )}
+          </section>
+        )}
+      </div>
+      <div className="decision-bar">
+        {problem && (
+          <Message tone="error" className="mt-6">
+            {problem.message}
+          </Message>
+        )}
+        <div className="flex flex-wrap gap-3 items-center sm:justify-between sm:flex-row-reverse">
+          {usable > 0 && (
+            <Button
+              disabled={!chosen || busy}
+              onClick={() => chosen && onAnalyze(chosen, allowed)}
+              className="text-lg"
+            >
+              {busy
+                ? "Starting…"
+                : !chosen
+                  ? "Analyze"
+                  : allowed.size
+                    ? `Analyze with ${plural(allowed.size, "recipient")} allowed`
+                    : "Analyze without outside checks"}{" "}
+              <ArrowRight size={17} aria-hidden />
+            </Button>
+          )}
+          <Button variant={usable ? "text" : "primary"} disabled={busy} onClick={onRestart}>
+            Use another code or address
+          </Button>
+        </div>
       </div>
     </main>
   );

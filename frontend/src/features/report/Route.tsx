@@ -27,7 +27,7 @@ export function Route({ report }: { report: Report }) {
 
   return (
     <>
-      <p className="mb-6 text-2xl leading-tight font-extrabold wrap-anywhere sm:text-4xl">
+      <p className="mb-6 text-xl leading-tight font-bold wrap-anywhere sm:text-2xl">
         <bdi>{headline(report)}</bdi>
       </p>
       <ol>
@@ -39,13 +39,16 @@ export function Route({ report }: { report: Report }) {
               className="relative grid grid-cols-[1.25rem_1fr] gap-x-4 pb-6 last:pb-0"
             >
               {!ending && (
-                <span aria-hidden className="bg-ink absolute top-3 bottom-[-0.75rem] left-2 w-1" />
+                <span
+                  aria-hidden
+                  className="bg-line absolute top-3 bottom-[-0.75rem] left-[9px] w-0.5"
+                />
               )}
               <span
                 aria-hidden
                 className={cn(
-                  "border-ink relative mt-1.5 size-5 border-4",
-                  ending && !report.final ? "border-dashed bg-white" : "bg-white",
+                  "border-ink relative mt-1 size-5 rounded-full border-[3px]",
+                  ending && !report.final ? "border-dashed bg-mist" : "bg-mist",
                   ending && report.final && "bg-ink",
                 )}
               />
@@ -70,9 +73,9 @@ export function Route({ report }: { report: Report }) {
           );
         })}
       </ol>
-      {!report.final && <p className="bg-mist mt-5 p-4">{report.resolution}</p>}
+      {!report.final && <p className="bg-mist rounded-xl mt-5 p-4">{report.resolution}</p>}
       {report.policy_blocks.map((block, index) => (
-        <p key={index} className="bg-mist mt-3 p-4">
+        <p key={index} className="bg-mist rounded-xl mt-3 p-4">
           <strong>{checkStatus(block.status)}: </strong>
           <Address address={block.masked_target} />. {block.reason}
         </p>

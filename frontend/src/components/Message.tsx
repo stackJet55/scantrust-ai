@@ -11,8 +11,8 @@ export function Message({ tone, children, id, className }: Props) {
       id={id}
       role={tone === "error" ? "alert" : "status"}
       className={cn(
-        "flex items-start gap-3 border-l-6 bg-white px-4 py-3",
-        tone === "error" ? "border-risk text-risk font-semibold" : "border-ink text-ink-deep",
+        "message flex items-start gap-3 px-4 py-3",
+        tone === "error" ? "text-risk" : "text-ink-deep",
         className,
       )}
     >

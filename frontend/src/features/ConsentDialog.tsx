@@ -47,7 +47,7 @@ export function ConsentDialog({ pending, busy, problem, secondsLeft, onAnswer, o
           {problem.message}
         </Message>
       )}
-      <div className="border-line sticky bottom-0 -mx-5 mt-6 flex flex-wrap items-center gap-x-6 gap-y-1 border-t-2 bg-white shadow-[0_1rem_0_white] px-5 py-4 sm:-mx-8 sm:px-8">
+      <div className="modal-actions">
         <Button disabled={busy} onClick={() => onAnswer(allowed)}>
           {allowed.size
             ? `Continue with ${plural(allowed.size, "recipient")} allowed`

@@ -1,0 +1,231 @@
+.flow {
+  max-width: 900px;
+  padding-block: 40px 56px;
+}
+.steps,
+.steps li,
+.steps span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.steps {
+  gap: 19px;
+  margin: 0 auto 36px;
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--color-quiet);
+}
+.steps li {
+  gap: 9px;
+}
+.steps span {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  font-size: 13px;
+  border: 1px solid var(--rim);
+  background: var(--surface);
+}
+.steps li + li:before {
+  content: "";
+  width: clamp(24px, 5vw, 65px);
+  height: 1px;
+  background: var(--color-line);
+  margin-right: 10px;
+}
+.steps [aria-current] {
+  color: var(--color-ink-deep);
+}
+.steps .past span {
+  color: var(--color-ink);
+  border-color: var(--color-ink);
+  background: var(--color-mist);
+}
+.steps [aria-current] span {
+  background: var(--color-ink);
+  border-color: transparent;
+  color: var(--surface);
+  font-weight: 750;
+  box-shadow: 0 0 0 4px var(--shadow);
+}
+.review {
+  padding: clamp(22px, 3.5vw, 42px);
+}
+.review h1 {
+  font-size: clamp(27px, 3vw, 36px);
+}
+.target {
+  padding: 18px 22px;
+  background: var(--color-mist);
+  display: flex;
+  gap: 16px;
+  border-radius: 14px;
+  margin-top: 19px;
+  align-items: flex-start;
+}
+.target bdi strong {
+  color: var(--color-ink);
+}
+.permissions {
+  display: grid;
+  gap: 10px;
+}
+.permissions li {
+  display: flex;
+  align-items: flex-start;
+  gap: 15px;
+  padding: 15px 17px;
+  position: relative;
+  border: 1px solid var(--color-line);
+  border-radius: 14px;
+  transition:
+    background 0.2s,
+    border-color 0.2s;
+  background: var(--soft);
+  overflow-wrap: anywhere;
+}
+.permissions li:hover {
+  border-color: var(--rim);
+}
+.permissions li.granted {
+  border-color: var(--color-ink);
+  background: color-mix(in srgb, var(--color-ink) 7%, var(--surface));
+}
+.permissions label {
+  display: block;
+  font-weight: 640;
+  letter-spacing: -0.012em;
+}
+.permissions p {
+  font-size: 14px;
+  margin-top: 2px;
+}
+.permissions .scope {
+  font-size: 13px;
+  margin-top: 5px;
+}
+.scope bdi {
+  font-weight: 560;
+  color: var(--color-ink);
+}
+.provider-icon {
+  margin-top: 3px;
+  color: var(--color-quiet);
+}
+.granted .provider-icon {
+  color: var(--color-ink);
+}
+.permission-check {
+  display: grid;
+  place-items: center;
+  position: relative;
+  flex-shrink: 0;
+  width: 23px;
+  height: 23px;
+  border-radius: 7px;
+  border: 1.5px solid var(--color-quiet);
+  margin-left: auto;
+  margin-top: 2px;
+  color: var(--surface);
+  transition: background 0.18s;
+  scroll-margin-block: 150px;
+}
+.permission-check[data-state="checked"] {
+  border-color: var(--color-ink);
+  background: var(--color-ink);
+}
+.permission-check[data-state="checked"] svg {
+  width: 17px;
+  animation: arrive 0.2s ease-out;
+}
+.decision-bar,
+.modal-actions {
+  position: sticky;
+  bottom: 12px;
+  z-index: 1;
+  background: var(--surface);
+  padding: 16px 24px;
+  border-radius: 18px;
+  margin-top: 18px;
+  box-shadow: var(--shade);
+  border: 1px solid var(--color-line);
+}
+.decision-bar .message {
+  margin: 0 0 12px;
+}
+.modal.consent-modal {
+  width: min(740px, 95vw);
+  padding-bottom: 0;
+}
+.consent-modal .modal-actions {
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 18px;
+  border: 0;
+  border-top: 1px solid var(--color-line);
+  border-radius: 0;
+  margin-inline: -10px;
+  padding: 18px 10px;
+  box-shadow: 0 -16px 24px var(--surface);
+}
+@media (max-width: 760px) {
+  .steps {
+    justify-content: space-between;
+    gap: 2px;
+    font-size: 12px;
+    margin-bottom: 22px;
+  }
+  .steps li {
+    flex-direction: column;
+    gap: 6px;
+  }
+  .steps li + li:before {
+    display: none;
+  }
+  .flow {
+    padding: 25px 0;
+  }
+  .target {
+    padding: 14px;
+    gap: 10px;
+  }
+  .target svg,
+  .provider-icon {
+    display: none;
+  }
+  .review {
+    padding: 18px;
+  }
+  .permissions li {
+    gap: 10px;
+    padding: 12px;
+  }
+  .permissions p {
+    font-size: 13px;
+  }
+  .decision-bar,
+  .modal-actions {
+    padding: 12px;
+  }
+  .decision-bar .btn,
+  .modal-actions .btn {
+    width: 100%;
+    font-size: 14px;
+  }
+  .decision-bar .plain,
+  .modal-actions .plain {
+    min-height: 32px;
+  }
+  .decision-bar > div {
+    gap: 4px;
+  }
+}
+@media (max-height: 520px) {
+  .decision-bar,
+  .consent-modal .modal-actions {
+    position: static;
+  }
+}

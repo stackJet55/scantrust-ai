@@ -1,4 +1,13 @@
-import { ImageUp, X } from "lucide-react";
+import {
+  ArrowRight,
+  FileImage,
+  Link2,
+  LoaderCircle,
+  LockKeyhole,
+  UploadCloud,
+  X,
+} from "lucide-react";
+import { ScannerArt } from "@/components/ScannerArt";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Problem } from "./useScan";
 import { Message } from "@/components/Message";
@@ -18,22 +27,6 @@ function rejectFile(file: File) {
   if (file.size === 0) return "This file is empty. Choose another image.";
   if (file.size > MAX_BYTES) return "This image is larger than 10 MiB. Choose a smaller one.";
   return null;
-}
-
-/** The corner square every QR code has. */
-function Finder({ className }: { className: string }) {
-  return (
-    <svg
-      aria-hidden
-      viewBox="0 0 7 7"
-      shapeRendering="crispEdges"
-      fill="currentColor"
-      className={cn("text-ink pointer-events-none absolute size-[21%]", className)}
-    >
-      <path d="M0 0h7v7H0zM1 1v5h5V1z" fillRule="evenodd" />
-      <path d="M2 2h3v3H2z" />
-    </svg>
-  );
 }
 
 type Props = {
@@ -101,122 +94,125 @@ export function InputScreen({ busy, problem, notice, onPreview, onEdit }: Props)
   const message = local ?? problem?.message;
 
   return (
-    <main className="on-dark bg-ink grid flex-1 content-start text-white lg:content-center">
-      <div className="mx-auto grid w-full max-w-6xl items-center gap-8 px-5 py-8 sm:px-8 lg:grid-cols-[1fr_21rem] lg:gap-20 lg:py-8">
-        <div>
-          <ScreenTitle className="max-w-[13ch] text-[clamp(2.25rem,6.5vw,5rem)] leading-[1.02] tracking-tight">
-            See where a QR code leads before you open it
-          </ScreenTitle>
-          <p className="mt-5 max-w-[46ch] text-lg text-white/85">
-            QRShield reads the code and shows the address as plain text. It contacts nobody until
-            you choose which checks to allow.
-          </p>
-          <p className="mt-3 hidden max-w-[46ch] text-white/85 lg:block">{PRIVACY}</p>
-        </div>
-
-        <form onSubmit={submit} noValidate className="grid gap-5">
-          {notice && <Message tone="info">{notice}</Message>}
-          <div
-            data-testid="drop-area"
-            onDragOver={(event) => {
-              event.preventDefault();
-              setDragging(true);
-            }}
-            onDragLeave={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget as Node | null))
-                setDragging(false);
-            }}
-            onDrop={(event) => {
-              event.preventDefault();
-              setDragging(false);
-              if (event.dataTransfer.files.length > 1) {
-                setLocal("Drop one image at a time.");
-              } else if (event.dataTransfer.files[0]) {
-                choose(event.dataTransfer.files[0]);
-              }
-            }}
-            className={cn(
-              "text-ink-deep relative mx-auto grid aspect-square w-full max-w-[17rem] place-items-center bg-white transition-colors lg:max-w-none",
-              dragging && "bg-tape",
-            )}
-          >
-            <Finder className="top-[6%] left-[6%]" />
-            <Finder className="top-[6%] right-[6%]" />
-            <Finder className="bottom-[6%] left-[6%]" />
-            <div className="grid max-w-[70%] justify-items-center gap-2 text-center">
-              {file ? (
-                <>
-                  <p className="line-clamp-2 font-bold wrap-anywhere">{file.name}</p>
-                  <Button variant="text" onClick={() => choose(null)} disabled={busy}>
-                    <X aria-hidden className="size-5" />
-                    Remove image
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <input
-                    ref={picker}
-                    id="qr-image"
-                    type="file"
-                    accept={TYPES.join(",")}
-                    className="peer sr-only"
-                    aria-describedby="image-help"
-                    disabled={busy}
-                    onChange={(event) => choose(event.target.files?.[0] ?? null)}
-                  />
-                  <label
-                    htmlFor="qr-image"
-                    className="bg-ink hover:bg-ink-deep peer-focus-visible:outline-ink inline-flex min-h-12 items-center gap-2 px-4 py-2 font-semibold text-white peer-focus-visible:outline-3 peer-focus-visible:outline-offset-3"
-                  >
-                    <ImageUp aria-hidden className="size-5" />
-                    Choose image
-                  </label>
-                  <p id="image-help" className="text-quiet text-base leading-snug">
-                    or drop or paste one here
-                    <br />
-                    PNG, JPEG or WebP
-                    <br />
-                    Up to 10 MiB
-                  </p>
-                </>
-              )}
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="address" className="mb-1.5 block font-semibold">
-              Or paste an address
-            </label>
-            <input
-              id="address"
-              type="text"
-              inputMode="url"
-              autoComplete="off"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              placeholder="https://"
-              value={url}
-              aria-invalid={message ? true : undefined}
-              aria-describedby={message ? "input-problem" : undefined}
-              onChange={(event) => {
-                edited();
-                setUrl(event.target.value);
-              }}
-              className="text-ink-deep placeholder:text-quiet min-h-12 w-full border-2 border-white bg-white px-3 text-lg"
-            />
-          </div>
-          {message && (
-            <Message tone="error" id="input-problem">
-              {message}
-            </Message>
-          )}
-          <Button type="submit" variant="bright" disabled={busy} className="text-lg">
-            {busy ? "Reading…" : "Show address"}
-          </Button>
-          <p className="text-white/85 lg:hidden">{PRIVACY}</p>
-        </form>
+    <main className="shell home">
+      <div className="intro">
+        <ScreenTitle>
+          See where a <span>QR code leads.</span>
+        </ScreenTitle>
+        <p>
+          Preview a QR code or link before you open it. QRShield shows the address as plain text and
+          contacts nobody until you choose which checks to allow.
+        </p>
+        <ScannerArt />
       </div>
+      <form onSubmit={submit} noValidate className="panel scan-card">
+        <div className="mb-6">
+          <h2>New scan</h2>
+        </div>
+        {notice && (
+          <Message tone="info" className="mb-4">
+            {notice}
+          </Message>
+        )}
+        <div
+          data-testid="drop-area"
+          className={cn("drop", dragging && "dragging", file && "selected")}
+          onDragOver={(event) => {
+            event.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+              setDragging(false);
+          }}
+          onDrop={(event) => {
+            event.preventDefault();
+            setDragging(false);
+            if (event.dataTransfer.files.length > 1) {
+              setLocal("Drop one image at a time.");
+            } else if (event.dataTransfer.files[0]) {
+              choose(event.dataTransfer.files[0]);
+            }
+          }}
+        >
+          {file ? (
+            <div className="grid justify-items-center gap-2 min-w-0">
+              <FileImage size={32} aria-hidden className="text-ink" />
+              <strong className="line-clamp-2 wrap-anywhere">{file.name}</strong>
+              <Button variant="text" disabled={busy} onClick={() => choose(null)}>
+                <X size={16} aria-hidden />
+                Remove image
+              </Button>
+            </div>
+          ) : (
+            <>
+              <input
+                ref={picker}
+                id="qr-image"
+                type="file"
+                accept={TYPES.join(",")}
+                className="sr-only"
+                aria-describedby="image-help"
+                disabled={busy}
+                onChange={(event) => choose(event.target.files?.[0] ?? null)}
+              />
+              <label htmlFor="qr-image">
+                <span className="upload-glyph">
+                  <UploadCloud size={28} strokeWidth={1.75} aria-hidden />
+                </span>
+                <strong>{dragging ? "Release to add image" : "Drop a QR image here"}</strong>
+                <span className="text-quiet text-sm">
+                  <span className="browse">Choose image</span> or paste from clipboard
+                </span>
+              </label>
+              <p id="image-help">PNG, JPEG or WebP · Up to 10 MiB</p>
+            </>
+          )}
+        </div>
+        <label htmlFor="address" className="divider">
+          Or paste an address
+        </label>
+        <div className="url-input">
+          <Link2 aria-hidden size={21} />
+          <input
+            id="address"
+            type="text"
+            inputMode="url"
+            autoComplete="off"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            placeholder="https://example.com"
+            value={url}
+            aria-invalid={message ? true : undefined}
+            aria-describedby={message ? "input-problem" : undefined}
+            onChange={(event) => {
+              edited();
+              setUrl(event.target.value);
+            }}
+          />
+        </div>
+        {message && (
+          <Message tone="error" id="input-problem" className="mt-3">
+            {message}
+          </Message>
+        )}
+        <Button type="submit" disabled={busy} className="submit w-full mt-5">
+          {busy ? (
+            <>
+              <LoaderCircle size={19} className="animate-spin" aria-hidden />
+              Reading…
+            </>
+          ) : (
+            <>
+              Show address <ArrowRight aria-hidden size={19} />
+            </>
+          )}
+        </Button>
+        <p className="privacy">
+          <LockKeyhole size={14} aria-hidden /> {PRIVACY}
+        </p>
+      </form>
     </main>
   );
 }

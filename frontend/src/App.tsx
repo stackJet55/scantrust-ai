@@ -1,4 +1,5 @@
-import { HealthStatus } from "@/features/HealthStatus";
+import { LockKeyhole } from "lucide-react";
+import { Header } from "@/features/HealthStatus";
 import { InputScreen } from "@/features/InputScreen";
 import { PreviewScreen } from "@/features/PreviewScreen";
 import { ProgressScreen } from "@/features/ProgressScreen";
@@ -19,19 +20,8 @@ export function App() {
   };
 
   return (
-    <div className="flex min-h-dvh flex-col">
-      <header className="flex min-h-16 items-center justify-between gap-4 px-5 sm:px-8">
-        <p className="text-ink flex items-center gap-2.5 text-xl font-extrabold">
-          <img src="/icon.svg" alt="" className="size-8" />
-          QRShield
-        </p>
-        {stage.name === "report" && (
-          <Button variant="text" className="settle" onClick={restart}>
-            Clear and start a new scan
-          </Button>
-        )}
-      </header>
-      <HealthStatus health={health} onRetry={refresh} />
+    <div className="app-frame">
+      <Header health={health} onRetry={refresh} />
       {stage.name === "input" && (
         <InputScreen
           busy={busy}
@@ -75,6 +65,14 @@ export function App() {
           <Button onClick={restart}>Start a new scan</Button>
         </main>
       )}
+      <footer>
+        <div className="shell">
+          <span>
+            <LockKeyhole size={14} aria-hidden /> Session clears after 30 minutes of inactivity
+          </span>
+          {typeof health !== "string" && <span>Policy {health.policy_version}</span>}
+        </div>
+      </footer>
     </div>
   );
 }
