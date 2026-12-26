@@ -1,0 +1,1014 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/investigations/inv-example-009/report",
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "report_id": "rpt-example-009",
+      "investigation_id": "inv-example-009",
+      "input_type": "url",
+      "submitted_at": "2026-12-26T12:00:00Z",
+      "analysis_time": "2026-12-26T12:00:00Z",
+      "interrupted": false,
+      "stop_reason": "no_permitted_action",
+      "contains_simulated_evidence": false,
+      "verdict": {
+        "verdict": "Inconclusive",
+        "decision_row": 3,
+        "reason": "Essential information is missing. The site was not contacted. You declined this check. The final address is not confirmed, so it could not be looked up.",
+        "guidance": "Not enough is known to judge this link. Check it with the organization directly, or try the scan again."
+      },
+      "score": {
+        "raw": 0,
+        "capped": 0
+      },
+      "coverage": {
+        "status": "Partial",
+        "checks": [
+          {
+            "check": "local_inspection",
+            "satisfied": true,
+            "reason": "The address was inspected locally.",
+            "evidence_ids": [
+              "ev-001"
+            ]
+          },
+          {
+            "check": "destination_resolution",
+            "satisfied": false,
+            "reason": "The site was not contacted. You declined this check.",
+            "evidence_ids": [
+              "ev-003"
+            ]
+          },
+          {
+            "check": "final_url_reputation",
+            "satisfied": false,
+            "reason": "The final address is not confirmed, so it could not be looked up.",
+            "evidence_ids": []
+          }
+        ]
+      },
+      "original": {
+        "target_id": "tgt-001",
+        "scope": "url",
+        "masked": "https://www.example.com/",
+        "host": "www.example.com",
+        "registrable_domain": "example.com"
+      },
+      "final": null,
+      "last_confirmed": null,
+      "redirects": [],
+      "resolution": "The site was not contacted. You declined this check.",
+      "accessibility": {
+        "state": "unknown",
+        "status_code": null
+      },
+      "policy_blocks": [],
+      "findings": [
+        {
+          "kind": "source_unavailable",
+          "title": "Check not completed: dns resolution",
+          "explanation": "You declined this check.",
+          "rule_id": null,
+          "contribution": 0,
+          "masked_targets": [
+            "www.example.com"
+          ],
+          "sources": [
+            "fixture-dns"
+          ],
+          "evidence_ids": [
+            "ev-002"
+          ]
+        },
+        {
+          "kind": "source_unavailable",
+          "title": "Check not completed: destination contact",
+          "explanation": "The site was not contacted. You declined this check.",
+          "rule_id": null,
+          "contribution": 0,
+          "masked_targets": [
+            "https://www.example.com/"
+          ],
+          "sources": [
+            "destination-site"
+          ],
+          "evidence_ids": [
+            "ev-003"
+          ]
+        },
+        {
+          "kind": "source_unavailable",
+          "title": "Check not completed: registration",
+          "explanation": "You declined this check.",
+          "rule_id": null,
+          "contribution": 0,
+          "masked_targets": [
+            "example.com"
+          ],
+          "sources": [
+            "fixture-registration"
+          ],
+          "evidence_ids": [
+            "ev-004"
+          ]
+        },
+        {
+          "kind": "source_unavailable",
+          "title": "Check not completed: reputation",
+          "explanation": "You declined this check.",
+          "rule_id": null,
+          "contribution": 0,
+          "masked_targets": [
+            "https://www.example.com/"
+          ],
+          "sources": [
+            "fixture-reputation-a"
+          ],
+          "evidence_ids": [
+            "ev-005"
+          ]
+        },
+        {
+          "kind": "source_unavailable",
+          "title": "Check not completed: reputation",
+          "explanation": "You declined this check.",
+          "rule_id": null,
+          "contribution": 0,
+          "masked_targets": [
+            "https://www.example.com/"
+          ],
+          "sources": [
+            "fixture-reputation-a-mirror"
+          ],
+          "evidence_ids": [
+            "ev-006"
+          ]
+        },
+        {
+          "kind": "source_unavailable",
+          "title": "Check not completed: reputation",
+          "explanation": "You declined this check.",
+          "rule_id": null,
+          "contribution": 0,
+          "masked_targets": [
+            "https://www.example.com/"
+          ],
+          "sources": [
+            "fixture-reputation-b"
+          ],
+          "evidence_ids": [
+            "ev-007"
+          ]
+        }
+      ],
+      "rules": [
+        {
+          "rule_id": "R-01",
+          "title": "Unusually long address",
+          "status": "not_matched",
+          "points": 5,
+          "contribution": 0,
+          "criterion": "Original address longer than 200 characters",
+          "reason": "24 characters, within the limit of 200.",
+          "targets": [
+            {
+              "target_id": "tgt-001",
+              "masked_target": "https://www.example.com/",
+              "status": "not_matched",
+              "observed": "24",
+              "reason": "24 characters, within the limit of 200.",
+              "sources": [
+                "local"
+              ],
+              "evidence_ids": [
+                "ev-001"
+              ]
+            }
+          ]
+        },
+        {
+          "rule_id": "R-02",
+          "title": "Address uses a literal network address",
+          "status": "not_matched",
+          "points": 15,
+          "contribution": 0,
+          "criterion": "Host is a literal network address",
+          "reason": "The host is a name.",
+          "targets": [
+            {
+              "target_id": "tgt-001",
+              "masked_target": "https://www.example.com/",
+              "status": "not_matched",
+              "observed": "www.example.com",
+              "reason": "The host is a name.",
+              "sources": [
+                "local"
+              ],
+              "evidence_ids": [
+                "ev-001"
+              ]
+            }
+          ]
+        },
+        {
+          "rule_id": "R-03",
+          "title": "Many subdomain levels",
+          "status": "not_matched",
+          "points": 10,
+          "contribution": 0,
+          "criterion": "More than 3 labels before the registrable domain",
+          "reason": "1 subdomain levels, within the limit of 3.",
+          "targets": [
+            {
+              "target_id": "tgt-001",
+              "masked_target": "https://www.example.com/",
+              "status": "not_matched",
+              "observed": "1",
+              "reason": "1 subdomain levels, within the limit of 3.",
+              "sources": [
+                "local"
+              ],
+              "evidence_ids": [
+                "ev-001"
+              ]
+            }
+          ]
+        },
+        {
+          "rule_id": "R-04",
+          "title": "Many digits or hyphens in the host",
+          "status": "not_matched",
+          "points": 5,
+          "contribution": 0,
+          "criterion": "More than 5 digits or 3 hyphens",
+          "reason": "The host has 0 digits, 0 hyphens.",
+          "targets": [
+            {
+              "target_id": "tgt-001",
+              "masked_target": "https://www.example.com/",
+              "status": "not_matched",
+              "observed": "0 digits, 0 hyphens",
+              "reason": "The host has 0 digits, 0 hyphens.",
+              "sources": [
+                "local"
+              ],
+              "evidence_ids": [
+                "ev-001"
+              ]
+            }
+          ]
+        },
+        {
+          "rule_id": "R-05",
+          "title": "Suffix on the watchlist",
+          "status": "not_assessed",
+          "points": 15,
+          "contribution": 0,
+          "criterion": "Suffix appears on the watchlist",
+          "reason": "The suffix watchlist is empty in this policy.",
+          "targets": [
+            {
+              "target_id": "tgt-001",
+              "masked_target": "https://www.example.com/",
+              "status": "not_assessed",
+              "observed": "com",
+              "reason": "The suffix watchlist is empty in this policy.",
+              "sources": [
+                "local"
+              ],
+              "evidence_ids": [
+                "ev-001"
+              ]
+            }
+          ]
+        },
+        {
+          "rule_id": "R-06",
+          "title": "Another web address nested in the query",
+          "status": "not_matched",
+          "points": 10,
+          "contribution": 0,
+          "criterion": "Query value is an http(s) address and has a known key or percent encoding",
+          "reason": "No qualifying web address is nested in the query.",
+          "targets": [
+            {
+              "target_id": "tgt-001",
+              "masked_target": "https://www.example.com/",
+              "status": "not_matched",
+              "observed": null,
+              "reason": "No qualifying web address is nested in the query.",
+              "sources": [
+                "local"
+              ],
+              "evidence_ids": [
+                "ev-001"
+              ]
+            }
+          ]
+        },
+        {
+          "rule_id": "R-07",
+          "title": "Known link-shortening service",
+          "status": "not_matched",
+          "points": 10,
+          "contribution": 0,
+          "criterion": "Host equals a listed shortening service",
+          "reason": "The host is not a listed shortening service.",
+          "targets": [
+            {
+              "target_id": "tgt-001",
+              "masked_target": "https://www.example.com/",
+              "status": "not_matched",
+              "observed": "www.example.com",
+              "reason": "The host is not a listed shortening service.",
+              "sources": [
+                "local"
+              ],
+              "evidence_ids": [
+                "ev-001"
+              ]
+            }
+          ]
+        },
+        {
+          "rule_id": "R-08",
+          "title": "Domain registered less than 30 days ago",
+          "status": "not_assessed",
+          "points": 15,
+          "contribution": 0,
+          "criterion": "Registered under 30 days ago",
+          "reason": "The registration date is unknown. An unknown age is not a new domain.",
+          "targets": [
+            {
+              "target_id": "tgt-003",
+              "masked_target": "example.com",
+              "status": "not_assessed",
+              "observed": null,
+              "reason": "The registration date is unknown. An unknown age is not a new domain.",
+              "sources": [],
+              "evidence_ids": []
+            }
+          ]
+        },
+        {
+          "rule_id": "R-09",
+          "title": "Domain registered 30 to 90 days ago",
+          "status": "not_assessed",
+          "points": 5,
+          "contribution": 0,
+          "criterion": "Registered 30 to 90 days ago",
+          "reason": "The registration date is unknown. An unknown age is not a new domain.",
+          "targets": [
+            {
+              "target_id": "tgt-003",
+              "masked_target": "example.com",
+              "status": "not_assessed",
+              "observed": null,
+              "reason": "The registration date is unknown. An unknown age is not a new domain.",
+              "sources": [],
+              "evidence_ids": []
+            }
+          ]
+        },
+        {
+          "rule_id": "R-10",
+          "title": "Brand name outside its recognized domain",
+          "status": "not_matched",
+          "points": 20,
+          "contribution": 0,
+          "criterion": "Brand token in path or subdomain outside its recognized domains",
+          "reason": "No listed brand appears outside its own domain.",
+          "targets": [
+            {
+              "target_id": "tgt-001",
+              "masked_target": "https://www.example.com/",
+              "status": "not_matched",
+              "observed": null,
+              "reason": "No listed brand appears outside its own domain.",
+              "sources": [
+                "local"
+              ],
+              "evidence_ids": [
+                "ev-001"
+              ]
+            }
+          ]
+        },
+        {
+          "rule_id": "R-11",
+          "title": "Unencrypted web connection",
+          "status": "not_applicable",
+          "points": 10,
+          "contribution": 0,
+          "criterion": "Address uses http",
+          "reason": "The address uses HTTPS.",
+          "targets": [
+            {
+              "target_id": "tgt-001",
+              "masked_target": "https://www.example.com/",
+              "status": "not_applicable",
+              "observed": "https",
+              "reason": "The address uses HTTPS.",
+              "sources": [
+                "local"
+              ],
+              "evidence_ids": [
+                "ev-001"
+              ]
+            }
+          ]
+        },
+        {
+          "rule_id": "R-12",
+          "title": "Long redirect chain",
+          "status": "not_assessed",
+          "points": 15,
+          "contribution": 0,
+          "criterion": "More than 3 observed redirects",
+          "reason": "The redirect trail is incomplete. 0 redirects were observed.",
+          "targets": [
+            {
+              "target_id": "tgt-001",
+              "masked_target": "https://www.example.com/",
+              "status": "not_assessed",
+              "observed": "0",
+              "reason": "The redirect trail is incomplete. 0 redirects were observed.",
+              "sources": [
+                "redirect_trail"
+              ],
+              "evidence_ids": [
+                "ev-003"
+              ]
+            }
+          ]
+        },
+        {
+          "rule_id": "R-13",
+          "title": "Certificate validation failed",
+          "status": "not_assessed",
+          "points": 15,
+          "contribution": 0,
+          "criterion": "Certificate validation fails on an HTTPS address",
+          "reason": "No certificate check was completed for this address.",
+          "targets": [
+            {
+              "target_id": "tgt-001",
+              "masked_target": "https://www.example.com/",
+              "status": "not_assessed",
+              "observed": null,
+              "reason": "No certificate check was completed for this address.",
+              "sources": [],
+              "evidence_ids": []
+            }
+          ]
+        },
+        {
+          "rule_id": "R-14",
+          "title": "Reputation source reports a detection",
+          "status": "not_assessed",
+          "points": 25,
+          "contribution": 0,
+          "criterion": "A current reputation result reports a detection",
+          "reason": "No current reputation result is available.",
+          "targets": [
+            {
+              "target_id": "tgt-001",
+              "masked_target": "https://www.example.com/",
+              "status": "not_assessed",
+              "observed": null,
+              "reason": "No current reputation result is available.",
+              "sources": [],
+              "evidence_ids": []
+            }
+          ]
+        },
+        {
+          "rule_id": "R-15",
+          "title": "Host visually imitates a brand",
+          "status": "not_matched",
+          "points": 20,
+          "contribution": 0,
+          "criterion": "UTS #39 skeleton of a host label equals that of a brand",
+          "reason": "No host label looks like a listed brand.",
+          "targets": [
+            {
+              "target_id": "tgt-001",
+              "masked_target": "https://www.example.com/",
+              "status": "not_matched",
+              "observed": "www.example.com",
+              "reason": "No host label looks like a listed brand.",
+              "sources": [
+                "local"
+              ],
+              "evidence_ids": [
+                "ev-001"
+              ]
+            }
+          ]
+        }
+      ],
+      "not_assessed_rules": [
+        "R-05",
+        "R-08",
+        "R-09",
+        "R-12",
+        "R-13",
+        "R-14"
+      ],
+      "missing_checks": [
+        {
+          "check": "dns_resolution",
+          "provider_id": "fixture-dns",
+          "masked_target": "www.example.com",
+          "status": "declined",
+          "reason": "You declined this check."
+        },
+        {
+          "check": "destination_contact",
+          "provider_id": "destination-site",
+          "masked_target": "https://www.example.com/",
+          "status": "declined",
+          "reason": "The site was not contacted. You declined this check."
+        },
+        {
+          "check": "registration",
+          "provider_id": "fixture-registration",
+          "masked_target": "example.com",
+          "status": "declined",
+          "reason": "You declined this check."
+        },
+        {
+          "check": "reputation",
+          "provider_id": "fixture-reputation-a",
+          "masked_target": "https://www.example.com/",
+          "status": "declined",
+          "reason": "You declined this check."
+        },
+        {
+          "check": "reputation",
+          "provider_id": "fixture-reputation-a-mirror",
+          "masked_target": "https://www.example.com/",
+          "status": "declined",
+          "reason": "You declined this check."
+        },
+        {
+          "check": "reputation",
+          "provider_id": "fixture-reputation-b",
+          "masked_target": "https://www.example.com/",
+          "status": "declined",
+          "reason": "You declined this check."
+        }
+      ],
+      "questions": [
+        {
+          "question_id": "target",
+          "text": "What is the parsed target?",
+          "status": "answered",
+          "reason": "The address was parsed.",
+          "evidence_ids": [
+            "ev-001"
+          ]
+        },
+        {
+          "question_id": "destination",
+          "text": "Is the final destination confirmed?",
+          "status": "unanswerable",
+          "reason": "The site was not contacted. You declined this check.",
+          "evidence_ids": [
+            "ev-003"
+          ]
+        },
+        {
+          "question_id": "registration",
+          "text": "When were the observed domains registered?",
+          "status": "unanswerable",
+          "reason": "No registration date is available.",
+          "evidence_ids": []
+        },
+        {
+          "question_id": "connection",
+          "text": "What do the observed connections show?",
+          "status": "unanswerable",
+          "reason": "No connection was made.",
+          "evidence_ids": []
+        },
+        {
+          "question_id": "reputation",
+          "text": "What do reputation sources report?",
+          "status": "unanswerable",
+          "reason": "No current reputation result is available.",
+          "evidence_ids": []
+        },
+        {
+          "question_id": "rules",
+          "text": "Which rule conditions match?",
+          "status": "answered",
+          "reason": "Every rule with evidence was evaluated.",
+          "evidence_ids": []
+        },
+        {
+          "question_id": "corroboration",
+          "text": "Are detections corroborated or conflicting?",
+          "status": "unanswerable",
+          "reason": "No current reputation result is available.",
+          "evidence_ids": []
+        },
+        {
+          "question_id": "gaps",
+          "text": "Which checks remain unavailable?",
+          "status": "answered",
+          "reason": "6 checks are listed as missing.",
+          "evidence_ids": []
+        }
+      ],
+      "targets": [
+        {
+          "target_id": "tgt-001",
+          "scope": "url",
+          "masked": "https://www.example.com/",
+          "host": "www.example.com",
+          "registrable_domain": "example.com"
+        },
+        {
+          "target_id": "tgt-002",
+          "scope": "host",
+          "masked": "www.example.com",
+          "host": "www.example.com",
+          "registrable_domain": "example.com"
+        },
+        {
+          "target_id": "tgt-003",
+          "scope": "domain",
+          "masked": "example.com",
+          "host": "example.com",
+          "registrable_domain": "example.com"
+        }
+      ],
+      "actions": [
+        {
+          "action_id": "act-001",
+          "investigation_id": "inv-example-009",
+          "check": "local_inspection",
+          "target_id": "tgt-001",
+          "provider_id": null,
+          "trigger_evidence_ids": [],
+          "purpose": "Inspect the address before any outside contact",
+          "attempt": 1,
+          "status": "completed",
+          "started_at": "2026-12-26T12:00:00Z",
+          "ended_at": "2026-12-26T12:00:00Z",
+          "result_ids": [
+            "ev-001"
+          ],
+          "outcome": "The address was inspected."
+        },
+        {
+          "action_id": "act-002",
+          "investigation_id": "inv-example-009",
+          "check": "dns_resolution",
+          "target_id": "tgt-002",
+          "provider_id": "fixture-dns",
+          "trigger_evidence_ids": [
+            "ev-001"
+          ],
+          "purpose": "Check that the host exists and is public",
+          "attempt": 1,
+          "status": "declined",
+          "started_at": "2026-12-26T12:00:00Z",
+          "ended_at": "2026-12-26T12:00:00Z",
+          "result_ids": [
+            "ev-002"
+          ],
+          "outcome": "You declined this check."
+        },
+        {
+          "action_id": "act-003",
+          "investigation_id": "inv-example-009",
+          "check": "destination_contact",
+          "target_id": "tgt-001",
+          "provider_id": "destination-site",
+          "trigger_evidence_ids": [
+            "ev-002"
+          ],
+          "purpose": "Confirm where the link ends",
+          "attempt": 1,
+          "status": "declined",
+          "started_at": "2026-12-26T12:00:00Z",
+          "ended_at": "2026-12-26T12:00:00Z",
+          "result_ids": [
+            "ev-003"
+          ],
+          "outcome": "The site was not contacted. You declined this check."
+        },
+        {
+          "action_id": "act-004",
+          "investigation_id": "inv-example-009",
+          "check": "registration",
+          "target_id": "tgt-003",
+          "provider_id": "fixture-registration",
+          "trigger_evidence_ids": [
+            "ev-001"
+          ],
+          "purpose": "Find the age of the domain (R-08, R-09)",
+          "attempt": 1,
+          "status": "declined",
+          "started_at": "2026-12-26T12:00:00Z",
+          "ended_at": "2026-12-26T12:00:00Z",
+          "result_ids": [
+            "ev-004"
+          ],
+          "outcome": "You declined this check."
+        },
+        {
+          "action_id": "act-005",
+          "investigation_id": "inv-example-009",
+          "check": "reputation",
+          "target_id": "tgt-001",
+          "provider_id": "fixture-reputation-a",
+          "trigger_evidence_ids": [
+            "ev-001"
+          ],
+          "purpose": "Check for existing reports about this address",
+          "attempt": 1,
+          "status": "declined",
+          "started_at": "2026-12-26T12:00:00Z",
+          "ended_at": "2026-12-26T12:00:00Z",
+          "result_ids": [
+            "ev-005"
+          ],
+          "outcome": "You declined this check."
+        },
+        {
+          "action_id": "act-006",
+          "investigation_id": "inv-example-009",
+          "check": "reputation",
+          "target_id": "tgt-001",
+          "provider_id": "fixture-reputation-a-mirror",
+          "trigger_evidence_ids": [
+            "ev-001"
+          ],
+          "purpose": "Try another source because an earlier one gave no current result",
+          "attempt": 1,
+          "status": "declined",
+          "started_at": "2026-12-26T12:00:00Z",
+          "ended_at": "2026-12-26T12:00:00Z",
+          "result_ids": [
+            "ev-006"
+          ],
+          "outcome": "You declined this check."
+        },
+        {
+          "action_id": "act-007",
+          "investigation_id": "inv-example-009",
+          "check": "reputation",
+          "target_id": "tgt-001",
+          "provider_id": "fixture-reputation-b",
+          "trigger_evidence_ids": [
+            "ev-001"
+          ],
+          "purpose": "Try another source because an earlier one gave no current result",
+          "attempt": 1,
+          "status": "declined",
+          "started_at": "2026-12-26T12:00:00Z",
+          "ended_at": "2026-12-26T12:00:00Z",
+          "result_ids": [
+            "ev-007"
+          ],
+          "outcome": "You declined this check."
+        }
+      ],
+      "evidence": [
+        {
+          "evidence_id": "ev-001",
+          "action_id": "act-001",
+          "investigation_id": "inv-example-009",
+          "target_id": "tgt-001",
+          "scope": "url",
+          "check": "local_inspection",
+          "source": "local",
+          "independence_group": null,
+          "observed_at": "2026-12-26T12:00:00Z",
+          "status": "completed",
+          "value": {
+            "kind": "url_features",
+            "scheme": "https",
+            "host": "www.example.com",
+            "unicode_host": "www.example.com",
+            "is_ip": false,
+            "registrable_domain": "example.com",
+            "suffix": "com",
+            "suffix_data_available": true,
+            "length": 24,
+            "subdomain_labels": 1,
+            "host_digits": 0,
+            "host_hyphens": 0,
+            "has_query": false,
+            "nested_urls": [],
+            "brand_hits": [],
+            "lookalikes": []
+          },
+          "reason_code": null,
+          "reason": "The address was inspected.",
+          "simulated": false,
+          "rule_contributions": {}
+        },
+        {
+          "evidence_id": "ev-002",
+          "action_id": "act-002",
+          "investigation_id": "inv-example-009",
+          "target_id": "tgt-002",
+          "scope": "host",
+          "check": "dns_resolution",
+          "source": "fixture-dns",
+          "independence_group": null,
+          "observed_at": "2026-12-26T12:00:00Z",
+          "status": "declined",
+          "value": null,
+          "reason_code": "declined",
+          "reason": "You declined this check.",
+          "simulated": false,
+          "rule_contributions": {}
+        },
+        {
+          "evidence_id": "ev-003",
+          "action_id": "act-003",
+          "investigation_id": "inv-example-009",
+          "target_id": "tgt-001",
+          "scope": "url",
+          "check": "destination_contact",
+          "source": "destination-site",
+          "independence_group": null,
+          "observed_at": "2026-12-26T12:00:00Z",
+          "status": "declined",
+          "value": null,
+          "reason_code": "declined",
+          "reason": "The site was not contacted. You declined this check.",
+          "simulated": false,
+          "rule_contributions": {}
+        },
+        {
+          "evidence_id": "ev-004",
+          "action_id": "act-004",
+          "investigation_id": "inv-example-009",
+          "target_id": "tgt-003",
+          "scope": "domain",
+          "check": "registration",
+          "source": "fixture-registration",
+          "independence_group": null,
+          "observed_at": "2026-12-26T12:00:00Z",
+          "status": "declined",
+          "value": null,
+          "reason_code": "declined",
+          "reason": "You declined this check.",
+          "simulated": false,
+          "rule_contributions": {}
+        },
+        {
+          "evidence_id": "ev-005",
+          "action_id": "act-005",
+          "investigation_id": "inv-example-009",
+          "target_id": "tgt-001",
+          "scope": "url",
+          "check": "reputation",
+          "source": "fixture-reputation-a",
+          "independence_group": null,
+          "observed_at": "2026-12-26T12:00:00Z",
+          "status": "declined",
+          "value": null,
+          "reason_code": "declined",
+          "reason": "You declined this check.",
+          "simulated": false,
+          "rule_contributions": {}
+        },
+        {
+          "evidence_id": "ev-006",
+          "action_id": "act-006",
+          "investigation_id": "inv-example-009",
+          "target_id": "tgt-001",
+          "scope": "url",
+          "check": "reputation",
+          "source": "fixture-reputation-a-mirror",
+          "independence_group": null,
+          "observed_at": "2026-12-26T12:00:00Z",
+          "status": "declined",
+          "value": null,
+          "reason_code": "declined",
+          "reason": "You declined this check.",
+          "simulated": false,
+          "rule_contributions": {}
+        },
+        {
+          "evidence_id": "ev-007",
+          "action_id": "act-007",
+          "investigation_id": "inv-example-009",
+          "target_id": "tgt-001",
+          "scope": "url",
+          "check": "reputation",
+          "source": "fixture-reputation-b",
+          "independence_group": null,
+          "observed_at": "2026-12-26T12:00:00Z",
+          "status": "declined",
+          "value": null,
+          "reason_code": "declined",
+          "reason": "You declined this check.",
+          "simulated": false,
+          "rule_contributions": {}
+        }
+      ],
+      "consents": [
+        {
+          "disclosure_id": "dsc-ad10e91989e177f91695",
+          "disclosure_version": "D1",
+          "provider_id": "fixture-dns",
+          "target_scope": "example.com",
+          "data_scope": "hostname",
+          "fields": [
+            "host name"
+          ],
+          "decision": "deny",
+          "decided_at": "2026-12-26T12:00:00Z"
+        },
+        {
+          "disclosure_id": "dsc-424cbd925fd09f22c01f",
+          "disclosure_version": "D1",
+          "provider_id": "destination-site",
+          "target_scope": "example.com",
+          "data_scope": "exact_url",
+          "fields": [
+            "full address",
+            "server network address",
+            "time of request"
+          ],
+          "decision": "deny",
+          "decided_at": "2026-12-26T12:00:00Z"
+        },
+        {
+          "disclosure_id": "dsc-b3c65b842db5838a1717",
+          "disclosure_version": "D1",
+          "provider_id": "fixture-registration",
+          "target_scope": "example.com",
+          "data_scope": "registrable_domain",
+          "fields": [
+            "registrable domain"
+          ],
+          "decision": "deny",
+          "decided_at": "2026-12-26T12:00:00Z"
+        },
+        {
+          "disclosure_id": "dsc-e2e7da06ca676403a547",
+          "disclosure_version": "D1",
+          "provider_id": "fixture-reputation-a",
+          "target_scope": "example.com",
+          "data_scope": "exact_url",
+          "fields": [
+            "full address"
+          ],
+          "decision": "deny",
+          "decided_at": "2026-12-26T12:00:00Z"
+        },
+        {
+          "disclosure_id": "dsc-4236af93c3276b6ceaa5",
+          "disclosure_version": "D1",
+          "provider_id": "fixture-reputation-a-mirror",
+          "target_scope": "example.com",
+          "data_scope": "exact_url",
+          "fields": [
+            "full address"
+          ],
+          "decision": "deny",
+          "decided_at": "2026-12-26T12:00:00Z"
+        },
+        {
+          "disclosure_id": "dsc-eaf640d0990e5cf3d2ad",
+          "disclosure_version": "D1",
+          "provider_id": "fixture-reputation-b",
+          "target_scope": "example.com",
+          "data_scope": "exact_url",
+          "fields": [
+            "full address"
+          ],
+          "decision": "deny",
+          "decided_at": "2026-12-26T12:00:00Z"
+        }
+      ],
+      "limitations": [
+        "This report cannot certify that a site is safe or who owns it.",
+        "The score is an uncalibrated indicator. It is not a probability.",
+        "Only HTTP redirects are followed. Redirects made by scripts or shown only to some visitors can remain unseen."
+      ],
+      "policy_version": "P1.1",
+      "reference_versions": {
+        "public_suffix_list": "2026-12-23_14-22-00_UTC",
+        "confusables": "17.0.0",
+        "shortening_hosts": "P1.1",
+        "brands": "P1.1",
+        "suffix_watchlist": "P1.1"
+      }
+    }
+  }
+}

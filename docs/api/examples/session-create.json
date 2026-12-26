@@ -1,0 +1,15 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/sessions",
+    "body": null
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "token": "<session token>",
+      "expires_at": "2026-12-26T12:30:00Z",
+      "inactivity_minutes": 30
+    }
+  }
+}

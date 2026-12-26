@@ -1,0 +1,21 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/preview/url",
+    "body": {
+      "url": "tel:12345"
+    }
+  },
+  "response": {
+    "status": 422,
+    "body": {
+      "error": {
+        "code": "unsupported_scheme",
+        "message": "Not analyzable. Only http and https addresses can be checked.",
+        "field": "url",
+        "retryable": false,
+        "request_id": "req-example"
+      }
+    }
+  }
+}

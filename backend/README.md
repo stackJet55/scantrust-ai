@@ -1,13 +1,15 @@
 # Backend
 
-Python 3.12 development baseline.
+Python 3.12, managed with [uv](https://docs.astral.sh/uv/). From this folder:
 
 ```bash
-cd backend
-python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install -e '.[dev]'
-uvicorn app.main:app --reload
+uv sync --python 3.12
+cp .env.example .env
+uv run --env-file .env uvicorn app.main:create_app --factory --reload
 ```
-In another activated terminal inside backend: `pytest`, `ruff check .`, and `ruff format --check .`.
-GET http://127.0.0.1:8000/api/v1/health returns HTTP 200 with operational status unavailable because investigation capabilities are not implemented. No credentials are needed.
+
+Before a pull request, run `uv run pytest`, `uv run ruff check .`, `uv run ruff format --check .`
+and `uv run python -m scripts.export_contract --check`.
+
+`GET http://127.0.0.1:8000/api/v1/health` lists what currently works. External checks are
+simulated in Phase 1, so its status is `degraded`. No credentials are needed.

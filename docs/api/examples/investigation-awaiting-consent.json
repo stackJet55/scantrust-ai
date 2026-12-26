@@ -1,0 +1,265 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/investigations/inv-example-003",
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "investigation_id": "inv-example-003",
+      "status": "awaiting_consent",
+      "revision": 13,
+      "policy_version": "P1.1",
+      "selected_target": {
+        "target_id": "tgt-001",
+        "scope": "url",
+        "masked": "https://bit.ly/qr-demo",
+        "host": "bit.ly",
+        "registrable_domain": "bit.ly"
+      },
+      "started_at": "2026-12-26T12:00:00Z",
+      "deadline_at": "2026-12-26T12:01:30Z",
+      "completed_steps": 6,
+      "timeline": [
+        {
+          "action_id": "act-001",
+          "investigation_id": "inv-example-003",
+          "check": "local_inspection",
+          "target_id": "tgt-001",
+          "provider_id": null,
+          "trigger_evidence_ids": [],
+          "purpose": "Inspect the address before any outside contact",
+          "attempt": 1,
+          "status": "completed",
+          "started_at": "2026-12-26T12:00:00Z",
+          "ended_at": "2026-12-26T12:00:00Z",
+          "result_ids": [
+            "ev-001"
+          ],
+          "outcome": "The address was inspected."
+        },
+        {
+          "action_id": "act-002",
+          "investigation_id": "inv-example-003",
+          "check": "dns_resolution",
+          "target_id": "tgt-002",
+          "provider_id": "fixture-dns",
+          "trigger_evidence_ids": [
+            "ev-001"
+          ],
+          "purpose": "Check that the host exists and is public",
+          "attempt": 1,
+          "status": "completed",
+          "started_at": "2026-12-26T12:00:00Z",
+          "ended_at": "2026-12-26T12:00:00Z",
+          "result_ids": [
+            "ev-002"
+          ],
+          "outcome": "The host name resolves."
+        },
+        {
+          "action_id": "act-003",
+          "investigation_id": "inv-example-003",
+          "check": "destination_contact",
+          "target_id": "tgt-001",
+          "provider_id": "destination-site",
+          "trigger_evidence_ids": [
+            "ev-001"
+          ],
+          "purpose": "Find the destination hidden by a link shortener (R-07)",
+          "attempt": 1,
+          "status": "completed",
+          "started_at": "2026-12-26T12:00:00Z",
+          "ended_at": "2026-12-26T12:00:00Z",
+          "result_ids": [
+            "ev-003",
+            "ev-004"
+          ],
+          "outcome": "HTTP 301 redirects to another address."
+        },
+        {
+          "action_id": "act-004",
+          "investigation_id": "inv-example-003",
+          "check": "local_inspection",
+          "target_id": "tgt-004",
+          "provider_id": null,
+          "trigger_evidence_ids": [
+            "ev-004"
+          ],
+          "purpose": "Inspect the address before any outside contact",
+          "attempt": 1,
+          "status": "completed",
+          "started_at": "2026-12-26T12:00:00Z",
+          "ended_at": "2026-12-26T12:00:00Z",
+          "result_ids": [
+            "ev-005"
+          ],
+          "outcome": "The address was inspected."
+        },
+        {
+          "action_id": "act-005",
+          "investigation_id": "inv-example-003",
+          "check": "registration",
+          "target_id": "tgt-003",
+          "provider_id": "fixture-registration",
+          "trigger_evidence_ids": [
+            "ev-001"
+          ],
+          "purpose": "Find the age of the domain (R-08, R-09)",
+          "attempt": 1,
+          "status": "completed",
+          "started_at": "2026-12-26T12:00:00Z",
+          "ended_at": "2026-12-26T12:00:00Z",
+          "result_ids": [
+            "ev-006"
+          ],
+          "outcome": "A registration date was found."
+        },
+        {
+          "action_id": "act-006",
+          "investigation_id": "inv-example-003",
+          "check": "reputation",
+          "target_id": "tgt-001",
+          "provider_id": "fixture-reputation-a",
+          "trigger_evidence_ids": [
+            "ev-001"
+          ],
+          "purpose": "Check for existing reports about this address",
+          "attempt": 1,
+          "status": "completed",
+          "started_at": "2026-12-26T12:00:00Z",
+          "ended_at": "2026-12-26T12:00:00Z",
+          "result_ids": [
+            "ev-007"
+          ],
+          "outcome": "The source has no known match for this exact address."
+        }
+      ],
+      "targets": [
+        {
+          "target_id": "tgt-001",
+          "scope": "url",
+          "masked": "https://bit.ly/qr-demo",
+          "host": "bit.ly",
+          "registrable_domain": "bit.ly"
+        },
+        {
+          "target_id": "tgt-004",
+          "scope": "url",
+          "masked": "https://www.example.org/scholarship",
+          "host": "www.example.org",
+          "registrable_domain": "example.org"
+        }
+      ],
+      "pending_consent": {
+        "request_id": "prm-002",
+        "requested_at": "2026-12-26T12:00:00Z",
+        "reason": "The link leads to a site you have not approved yet: example.org",
+        "options": [
+          {
+            "disclosure_id": "dsc-67fe1dc2cbb5f019f146",
+            "disclosure_version": "D1",
+            "check": "dns_resolution",
+            "provider_id": "fixture-dns",
+            "provider_name": "Simulated DNS resolver",
+            "target_scope": "example.org",
+            "data_scope": "hostname",
+            "fields": [
+              "host name"
+            ],
+            "purpose": "Find out whether the host exists and is public",
+            "essential": true,
+            "retention_notice": "Simulated provider for testing. Nothing leaves this system.",
+            "simulated": true
+          },
+          {
+            "disclosure_id": "dsc-87e736d04fb342f4eb51",
+            "disclosure_version": "D1",
+            "check": "destination_contact",
+            "provider_id": "destination-site",
+            "provider_name": "The website itself (simulated)",
+            "target_scope": "example.org",
+            "data_scope": "exact_url",
+            "fields": [
+              "full address",
+              "server network address",
+              "time of request"
+            ],
+            "purpose": "Follow redirects one step at a time to confirm where the link ends",
+            "essential": true,
+            "retention_notice": "Simulated provider for testing. Nothing leaves this system.",
+            "simulated": true
+          },
+          {
+            "disclosure_id": "dsc-6615b96c13bafae802ab",
+            "disclosure_version": "D1",
+            "check": "registration",
+            "provider_id": "fixture-registration",
+            "provider_name": "Simulated registration lookup",
+            "target_scope": "example.org",
+            "data_scope": "registrable_domain",
+            "fields": [
+              "registrable domain"
+            ],
+            "purpose": "Find out when the domain was registered",
+            "essential": false,
+            "retention_notice": "Simulated provider for testing. Nothing leaves this system.",
+            "simulated": true
+          },
+          {
+            "disclosure_id": "dsc-4d779fcdcefdec551881",
+            "disclosure_version": "D1",
+            "check": "reputation",
+            "provider_id": "fixture-reputation-a",
+            "provider_name": "Simulated source A",
+            "target_scope": "example.org",
+            "data_scope": "exact_url",
+            "fields": [
+              "full address"
+            ],
+            "purpose": "Check whether this exact address is already reported as harmful",
+            "essential": true,
+            "retention_notice": "Simulated provider for testing. Nothing leaves this system.",
+            "simulated": true
+          },
+          {
+            "disclosure_id": "dsc-fe6e639019b28fffeaa0",
+            "disclosure_version": "D1",
+            "check": "reputation",
+            "provider_id": "fixture-reputation-a-mirror",
+            "provider_name": "Simulated reseller of source A",
+            "target_scope": "example.org",
+            "data_scope": "exact_url",
+            "fields": [
+              "full address"
+            ],
+            "purpose": "Check whether this exact address is already reported as harmful",
+            "essential": true,
+            "retention_notice": "Simulated provider for testing. Nothing leaves this system.",
+            "simulated": true
+          },
+          {
+            "disclosure_id": "dsc-670dbf724c2705545140",
+            "disclosure_version": "D1",
+            "check": "reputation",
+            "provider_id": "fixture-reputation-b",
+            "provider_name": "Simulated source B",
+            "target_scope": "example.org",
+            "data_scope": "exact_url",
+            "fields": [
+              "full address"
+            ],
+            "purpose": "Check whether this exact address is already reported as harmful",
+            "essential": true,
+            "retention_notice": "Simulated provider for testing. Nothing leaves this system.",
+            "simulated": true
+          }
+        ]
+      },
+      "stop_reason": null,
+      "coverage": null,
+      "report_available": false
+    }
+  }
+}

@@ -1,0 +1,286 @@
+"""Run one investigation: propose, validate, check permission, execute, reassess."""
+
+import logging
+from collections.abc import Callable
+from datetime import datetime
+
+from app.agent.fallback import propose
+from app.agent.validator import Proposal, Skip, validate
+from app.contracts.actions import (
+    Action,
+    CheckStatus,
+    CheckType,
+    Decision,
+    PendingConsent,
+)
+from app.contracts.evidence import Evidence, TargetScope
+from app.contracts.inputs import Target
+from app.contracts.records import InvestigationRecord
+from app.contracts.reports import InvestigationStatus, StopReason
+from app.engine.coverage import assess_coverage
+from app.engine.facts import build_chain
+from app.engine.report import finalize
+from app.policy.references import References
+from app.services.consent import disclosure_for, options_for, permission
+from app.storage.repository import RecordGone, StaleWrite
+from app.tools.base import CheckTool, Observation, ToolContext, ToolRegistry
+from app.tools.targets import TargetBook
+from app.tools.urls import inspect_url, parse_url
+
+log = logging.getLogger(__name__)
+
+Planner = Callable[[InvestigationRecord, ToolRegistry, datetime], list[Proposal]]
+LOCAL_SOURCE = "local"
+
+
+class Orchestrator:
+    """`save` persists the record and raises if it was cancelled, cleared or changed."""
+
+    def __init__(
+        self,
+        registry: ToolRegistry,
+        references: References,
+        clock: Callable[[], datetime],
+        save: Callable[[InvestigationRecord], None],
+        planner: Planner = propose,
+    ) -> None:
+        self._registry = registry
+        self._references = references
+        self._clock = clock
+        self._save = save
+        self._planner = planner
+
+    def run(self, record: InvestigationRecord) -> None:
+        """Continue until the investigation finishes or needs a new permission."""
+        try:
+            stop = self._loop(record)
+        except (StaleWrite, RecordGone):
+            raise
+        except Exception as error:
+            # Keep what was collected. The type alone is logged, since text may hold a URL.
+            log.error(
+                "coordination_failure id=%s error=%s", record.investigation_id, type(error).__name__
+            )
+            stop = StopReason.COORDINATION_FAILURE
+        if stop is not None:
+            finalize(record, self._clock(), stop)
+            self._save(record)
+
+    def _loop(self, record: InvestigationRecord) -> StopReason | None:
+        while True:
+            now = self._clock()
+            if now >= record.deadline_at:
+                return StopReason.DEADLINE
+            proposals = self._planner(record, self._registry, now)
+            if not proposals:
+                return self._why_finished(record, now)
+            for proposal in proposals:
+                validate(proposal, record, self._registry)
+            for proposal in proposals:
+                tool = self._tool(proposal)
+                decision = self._decision(record, proposal, tool)
+                if decision is not None:
+                    self._perform(record, proposal, tool, decision)
+                    break
+            else:
+                self._pause(record, proposals, now)
+                return None
+
+    def _why_finished(self, record: InvestigationRecord, now: datetime) -> StopReason:
+        chain = build_chain(record.evidence, record.selected_target_id, record.policy)
+        coverage = assess_coverage(record.evidence, chain, now, record.policy)
+        if coverage.status == "Complete":
+            return StopReason.QUESTIONS_RESOLVED
+        return StopReason.NO_PERMITTED_ACTION
+
+    def _tool(self, proposal: Proposal) -> CheckTool | None:
+        if proposal.provider_id is None:
+            return None
+        return self._registry.get(proposal.check, proposal.provider_id)
+
+    @staticmethod
+    def _decision(
+        record: InvestigationRecord, proposal: Proposal, tool: CheckTool | None
+    ) -> Decision | None:
+        if proposal.skip or tool is None:
+            return Decision.ALLOW  # nothing leaves the system
+        site = record.target(proposal.target_id).site
+        return permission(record.consents, disclosure_for(tool, site))
+
+    def _pause(self, record: InvestigationRecord, proposals: list[Proposal], now: datetime) -> None:
+        """Ask once per new site for everything that may be needed there."""
+        sites = {record.target(p.target_id).site for p in proposals}
+        options = {
+            option.disclosure_id: option
+            for url in record.targets
+            if url.scope == TargetScope.URL and url.site in sites
+            for option in options_for(self._registry, url)
+            if permission(record.consents, option) is None
+        }
+        round_number = len({c.decided_at for c in record.consents}) + 1
+        record.pending_consent = PendingConsent(
+            request_id=f"prm-{round_number:03d}",
+            requested_at=now,
+            reason="The link leads to a site you have not approved yet: "
+            + ", ".join(sorted(sites)),
+            options=list(options.values()),
+        )
+        record.status = InvestigationStatus.AWAITING_CONSENT
+        record.claimed = False
+        self._save(record)
+
+    def _perform(
+        self,
+        record: InvestigationRecord,
+        proposal: Proposal,
+        tool: CheckTool | None,
+        decision: Decision,
+    ) -> None:
+        target = record.target(proposal.target_id)
+        if proposal.check == CheckType.LOCAL_INSPECTION:
+            action = self._open(record, proposal, 1)
+            self._close(record, action, [self._inspect(record, target)], None)
+        elif decision == Decision.DENY:
+            self._record_skip(
+                record,
+                proposal,
+                tool,
+                Skip(CheckStatus.DECLINED, "declined", "You declined this check."),
+            )
+        elif proposal.skip or tool is None:
+            skip = proposal.skip or Skip(CheckStatus.UNAVAILABLE, "not_configured", "Unavailable.")
+            self._record_skip(record, proposal, tool, skip)
+        else:
+            self._run_tool(record, proposal, tool, target)
+
+    def _record_skip(
+        self, record: InvestigationRecord, proposal: Proposal, tool: CheckTool | None, skip: Skip
+    ) -> None:
+        action = self._open(record, proposal, 1)
+        observation = Observation(skip.status, skip.reason, self._clock(), reason_code=skip.code)
+        self._close(record, action, [observation], None, source=proposal.provider_id)
+
+    def _run_tool(
+        self, record: InvestigationRecord, proposal: Proposal, tool: CheckTool, target: Target
+    ) -> None:
+        limits = record.policy.limits
+        for attempt in range(1, limits.max_attempts + 1):
+            now = self._clock()
+            remaining = (record.deadline_at - now).total_seconds()
+            if remaining <= 0:
+                return
+            action = self._open(record, proposal, attempt)
+            self._save(record)
+            known = len(record.targets)
+            book = TargetBook(record.targets, record.policy, self._references)
+            context = ToolContext(
+                now=self._clock,
+                timeout_seconds=min(limits.attempt_timeout_seconds, remaining),
+                register_url=book.add_url,
+            )
+            try:
+                observations = tool.run(target, context)
+            except Exception as error:
+                log.warning(
+                    "tool_error id=%s check=%s error=%s",
+                    record.investigation_id, proposal.check, type(error).__name__,
+                )  # fmt: skip
+                observations = [
+                    Observation(
+                        CheckStatus.UNAVAILABLE,
+                        "The check failed unexpectedly.",
+                        self._clock(),
+                        reason_code="tool_error",
+                    )
+                ]
+            finished = self._clock()
+            if finished >= record.deadline_at:
+                # Too late to count. Drop anything it discovered as well.
+                del record.targets[known:]
+                observations = [
+                    Observation(
+                        CheckStatus.TIMED_OUT,
+                        "The time limit for the investigation was reached.",
+                        finished,
+                        reason_code="deadline",
+                    )
+                ]
+            self._close(record, action, observations, tool)
+            if not any(o.transient for o in observations):
+                return
+
+    def _inspect(self, record: InvestigationRecord, target: Target) -> Observation:
+        now = self._clock()
+        try:
+            url = parse_url(target.raw, max_characters=record.policy.limits.url_max_characters)
+            features = inspect_url(url, record.policy, self._references)
+        except Exception as error:
+            log.error(
+                "inspection_error id=%s error=%s", record.investigation_id, type(error).__name__
+            )
+            return Observation(
+                CheckStatus.UNAVAILABLE,
+                "The address could not be inspected.",
+                now,
+                reason_code="inspection_failed",
+            )
+        book = TargetBook(record.targets, record.policy, self._references)
+        if not target.is_ip:
+            book.add_host(target)
+        book.add_domain(target)
+        return Observation(CheckStatus.COMPLETED, "The address was inspected.", now, features)
+
+    def _open(self, record: InvestigationRecord, proposal: Proposal, attempt: int) -> Action:
+        action = Action(
+            action_id=f"act-{len(record.actions) + 1:03d}",
+            investigation_id=record.investigation_id,
+            check=proposal.check,
+            target_id=proposal.target_id,
+            provider_id=proposal.provider_id,
+            trigger_evidence_ids=list(proposal.trigger_evidence_ids),
+            purpose=proposal.purpose,
+            attempt=attempt,
+            status=CheckStatus.RUNNING,
+            started_at=self._clock(),
+        )
+        record.actions.append(action)
+        return action
+
+    def _close(
+        self,
+        record: InvestigationRecord,
+        action: Action,
+        observations: list[Observation],
+        tool: CheckTool | None,
+        source: str | None = None,
+    ) -> None:
+        scope = record.target(action.target_id).scope
+        for seen in observations:
+            evidence = Evidence(
+                evidence_id=f"ev-{len(record.evidence) + 1:03d}",
+                action_id=action.action_id,
+                investigation_id=record.investigation_id,
+                target_id=action.target_id,
+                scope=scope,
+                check=action.check,
+                source=tool.provider.provider_id if tool else source or LOCAL_SOURCE,
+                independence_group=tool.provider.independence_group if tool else None,
+                observed_at=seen.observed_at,
+                status=seen.status,
+                value=seen.value,
+                reason_code=seen.reason_code,
+                reason=seen.reason,
+                simulated=tool.provider.simulated if tool else False,
+            )
+            record.evidence.append(evidence)
+            action.result_ids.append(evidence.evidence_id)
+        action.status = observations[-1].status
+        action.outcome = observations[-1].reason
+        action.ended_at = self._clock()
+        log.info(
+            "action id=%s action=%s check=%s attempt=%d status=%s seconds=%.3f policy=%s",
+            record.investigation_id, action.action_id, action.check.value, action.attempt,
+            action.status.value, (action.ended_at - action.started_at).total_seconds(),
+            record.policy.version,
+        )  # fmt: skip
+        self._save(record)

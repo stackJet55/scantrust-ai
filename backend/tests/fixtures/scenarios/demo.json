@@ -1,0 +1,246 @@
+{
+  "description": "One scenario covering every fixture address. All external results are simulated.",
+  "dns": {
+    "bit.ly": [
+      "93.184.215.14"
+    ],
+    "www.example.org": [
+      "93.184.215.14"
+    ],
+    "www.example.net": [
+      "93.184.215.14"
+    ],
+    "www.example.com": [
+      "93.184.215.14"
+    ],
+    "internal.example.edu": [
+      "10.0.0.5"
+    ]
+  },
+  "responses": {
+    "https://bit.ly/qr-demo": {
+      "status": 301,
+      "location": "https://www.example.org/scholarship"
+    },
+    "https://www.example.org/scholarship": {
+      "status": 200,
+      "security_headers": [
+        "strict-transport-security"
+      ]
+    },
+    "https://bit.ly/confirmed": {
+      "status": 302,
+      "location": "https://www.example.net/claim"
+    },
+    "https://www.example.net/claim": {
+      "status": 200
+    },
+    "https://www.example.org/conflict": {
+      "status": 200
+    },
+    "https://www.example.com/": {
+      "status": 200
+    },
+    "https://www.example.com/fallback": {
+      "status": 200
+    },
+    "https://www.example.com/stale": {
+      "status": 200
+    },
+    "https://www.example.com/quota": {
+      "status": 200
+    },
+    "https://www.example.com/loop-a": {
+      "status": 302,
+      "location": "/loop-b"
+    },
+    "https://www.example.com/loop-b": {
+      "status": 302,
+      "location": "/loop-a"
+    },
+    "https://www.example.com/to-private": {
+      "status": 302,
+      "location": "http://internal.example.edu/admin"
+    },
+    "https://www.example.com/to-literal": {
+      "status": 302,
+      "location": "http://169.254.169.254/latest/meta-data"
+    },
+    "https://www.example.com/no-location": {
+      "status": 302
+    },
+    "https://www.example.com/to-script": {
+      "status": 302,
+      "location": "javascript:alert(1)"
+    },
+    "https://www.example.com/forbidden": {
+      "status": 403
+    },
+    "https://www.example.com/missing": {
+      "status": 404
+    },
+    "https://www.example.com/broken": {
+      "status": 500
+    },
+    "https://www.example.com/slow": {
+      "failure": "timeout"
+    },
+    "http://www.example.com/upgrade": {
+      "status": 301,
+      "location": "https://www.example.com/bad-cert"
+    },
+    "https://www.example.com/bad-cert": {
+      "certificate_failure": "expired"
+    },
+    "https://www.example.com/hop/0": {
+      "status": 302,
+      "location": "/hop/1"
+    },
+    "https://www.example.com/hop/1": {
+      "status": 302,
+      "location": "/hop/2"
+    },
+    "https://www.example.com/hop/2": {
+      "status": 302,
+      "location": "/hop/3"
+    },
+    "https://www.example.com/hop/3": {
+      "status": 302,
+      "location": "/hop/4"
+    },
+    "https://www.example.com/hop/4": {
+      "status": 302,
+      "location": "/hop/5"
+    },
+    "https://www.example.com/hop/5": {
+      "status": 302,
+      "location": "/hop/6"
+    },
+    "https://www.example.com/hop/6": {
+      "status": 302,
+      "location": "/hop/7"
+    },
+    "https://www.example.com/hop/7": {
+      "status": 302,
+      "location": "/hop/8"
+    },
+    "https://www.example.com/hop/8": {
+      "status": 302,
+      "location": "/hop/9"
+    },
+    "https://www.example.com/hop/9": {
+      "status": 302,
+      "location": "/hop/10"
+    },
+    "https://www.example.com/hop/10": {
+      "status": 302,
+      "location": "/hop/11"
+    },
+    "https://www.example.com/hop/11": {
+      "status": 302,
+      "location": "/hop/12"
+    },
+    "https://www.example.com/hop/12": {
+      "status": 302,
+      "location": "/hop/13"
+    }
+  },
+  "registration": {
+    "example.com": {
+      "age_days": 4000
+    },
+    "example.net": {
+      "age_days": 10
+    },
+    "bit.ly": {
+      "age_days": 5000
+    }
+  },
+  "reputation": [
+    {
+      "provider_id": "fixture-reputation-a",
+      "name": "Simulated source A",
+      "independence_group": "feed-1",
+      "lookups": {
+        "https://bit.ly/qr-demo": {
+          "result": "no_match"
+        },
+        "https://bit.ly/confirmed": {
+          "result": "no_match"
+        },
+        "https://www.example.org/scholarship": {
+          "result": "detection",
+          "category": "phishing"
+        },
+        "https://www.example.net/claim": {
+          "result": "detection",
+          "category": "phishing"
+        },
+        "https://www.example.org/conflict": {
+          "result": "detection",
+          "category": "phishing"
+        },
+        "https://www.example.com/": {
+          "result": "no_match"
+        },
+        "https://www.example.com/fallback": {
+          "result": "outage"
+        },
+        "https://www.example.com/stale": {
+          "result": "detection",
+          "category": "phishing",
+          "age_hours": 30
+        },
+        "https://www.example.com/quota": {
+          "result": "quota_exhausted"
+        },
+        "https://www.example.com/to-private": {
+          "result": "no_match"
+        },
+        "https://www.example.com/forbidden": {
+          "result": "no_match"
+        },
+        "https://www.example.com/missing": {
+          "result": "no_match"
+        },
+        "https://www.example.com/broken": {
+          "result": "no_match"
+        }
+      }
+    },
+    {
+      "provider_id": "fixture-reputation-a-mirror",
+      "name": "Simulated reseller of source A",
+      "independence_group": "feed-1",
+      "lookups": {
+        "https://www.example.org/scholarship": {
+          "result": "detection",
+          "category": "phishing"
+        }
+      }
+    },
+    {
+      "provider_id": "fixture-reputation-b",
+      "name": "Simulated source B",
+      "independence_group": "feed-2",
+      "lookups": {
+        "https://www.example.net/claim": {
+          "result": "detection",
+          "category": "phishing"
+        },
+        "https://www.example.org/conflict": {
+          "result": "no_match"
+        },
+        "https://www.example.com/fallback": {
+          "result": "no_match"
+        },
+        "https://www.example.com/stale": {
+          "result": "no_match"
+        },
+        "https://www.example.com/quota": {
+          "result": "no_match"
+        }
+      }
+    }
+  ]
+}

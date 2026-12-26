@@ -1,0 +1,2910 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "QRShield API",
+    "description": "Investigates where a QR code or link leads. No result certifies safety.",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/v1/health": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Health",
+        "description": "What currently works. Contains no secrets and needs no session.",
+        "operationId": "health_api_v1_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sessions": {
+      "post": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "Create Session",
+        "description": "Start an anonymous session. It ends after 30 minutes without activity.",
+        "operationId": "create_session_api_v1_sessions_post",
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionCreated"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/current": {
+      "delete": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "End Session",
+        "description": "End the session and delete everything it holds.",
+        "operationId": "end_session_api_v1_sessions_current_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/preview/image": {
+      "post": {
+        "tags": [
+          "preview"
+        ],
+        "summary": "Preview Image",
+        "description": "Decode a QR image and label every code. Contacts nothing and keeps no image.\n\nA successful preview starts a new scan and clears the session's previous one.",
+        "operationId": "preview_image_api_v1_preview_image_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "One PNG, JPEG or WebP image, up to 10 MiB"
+                  }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                  "file"
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request Entity Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/preview/url": {
+      "post": {
+        "tags": [
+          "preview"
+        ],
+        "summary": "Preview Url",
+        "description": "Validate a pasted address. Contacts nothing.\n\nA successful preview starts a new scan and clears the session's previous one.",
+        "operationId": "preview_url_api_v1_preview_url_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UrlPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request Entity Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/investigations": {
+      "post": {
+        "tags": [
+          "investigations"
+        ],
+        "summary": "Start",
+        "description": "Start checking one selected address. Repeating a request returns the same scan.",
+        "operationId": "start_api_v1_investigations_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartInvestigationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvestigationStarted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/investigations/{investigation_id}": {
+      "get": {
+        "tags": [
+          "investigations"
+        ],
+        "summary": "Status",
+        "description": "Current state, timeline and any permission request.",
+        "operationId": "status_api_v1_investigations__investigation_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "investigation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Investigation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvestigationView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "investigations"
+        ],
+        "summary": "Clear",
+        "description": "Delete the investigation and its preview.",
+        "operationId": "clear_api_v1_investigations__investigation_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "investigation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Investigation Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/investigations/{investigation_id}/consent": {
+      "post": {
+        "tags": [
+          "investigations"
+        ],
+        "summary": "Consent",
+        "description": "Answer the pending permission request and resume.",
+        "operationId": "consent_api_v1_investigations__investigation_id__consent_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "investigation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Investigation Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvestigationView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/investigations/{investigation_id}/report": {
+      "get": {
+        "tags": [
+          "investigations"
+        ],
+        "summary": "Report",
+        "description": "The stored report. Reading it never runs a check.",
+        "operationId": "report_api_v1_investigations__investigation_id__report_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "investigation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Investigation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Report"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/api/v1/investigations/{investigation_id}/cancel": {
+      "post": {
+        "tags": [
+          "investigations"
+        ],
+        "summary": "Cancel",
+        "description": "Stop now. Finished checks stay available in a report marked as interrupted.",
+        "operationId": "cancel_api_v1_investigations__investigation_id__cancel_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "investigation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Investigation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvestigationView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Accessibility": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "accessible",
+              "refused",
+              "not_found",
+              "client_error",
+              "server_error",
+              "unknown"
+            ],
+            "title": "State"
+          },
+          "status_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Code"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "title": "Accessibility"
+      },
+      "Action": {
+        "properties": {
+          "action_id": {
+            "type": "string",
+            "title": "Action Id"
+          },
+          "investigation_id": {
+            "type": "string",
+            "title": "Investigation Id"
+          },
+          "check": {
+            "$ref": "#/components/schemas/CheckType"
+          },
+          "target_id": {
+            "type": "string",
+            "title": "Target Id"
+          },
+          "provider_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Id"
+          },
+          "trigger_evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Trigger Evidence Ids"
+          },
+          "purpose": {
+            "type": "string",
+            "title": "Purpose"
+          },
+          "attempt": {
+            "type": "integer",
+            "title": "Attempt",
+            "default": 1
+          },
+          "status": {
+            "$ref": "#/components/schemas/CheckStatus"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "result_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Result Ids",
+            "default": []
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "action_id",
+          "investigation_id",
+          "check",
+          "target_id",
+          "provider_id",
+          "trigger_evidence_ids",
+          "purpose",
+          "status",
+          "started_at"
+        ],
+        "title": "Action"
+      },
+      "BrandHit": {
+        "properties": {
+          "brand": {
+            "type": "string",
+            "title": "Brand"
+          },
+          "location": {
+            "type": "string",
+            "enum": [
+              "path",
+              "subdomain"
+            ],
+            "title": "Location"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "brand",
+          "location"
+        ],
+        "title": "BrandHit"
+      },
+      "Candidate": {
+        "properties": {
+          "candidate_id": {
+            "type": "string",
+            "title": "Candidate Id"
+          },
+          "type": {
+            "$ref": "#/components/schemas/CandidateType"
+          },
+          "masked_label": {
+            "type": "string",
+            "title": "Masked Label",
+            "description": "Inert text. Never render this as a link."
+          },
+          "selectable": {
+            "type": "boolean",
+            "title": "Selectable"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "registrable_domain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Registrable Domain"
+          },
+          "disclosures": {
+            "items": {
+              "$ref": "#/components/schemas/DisclosureOption"
+            },
+            "type": "array",
+            "title": "Disclosures",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "candidate_id",
+          "type",
+          "masked_label",
+          "selectable",
+          "reason"
+        ],
+        "title": "Candidate"
+      },
+      "CandidateType": {
+        "type": "string",
+        "enum": [
+          "web_url",
+          "payment",
+          "contact",
+          "wifi",
+          "text",
+          "other_link",
+          "unreadable"
+        ],
+        "title": "CandidateType"
+      },
+      "Capability": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "available",
+              "degraded",
+              "unavailable",
+              "unknown"
+            ],
+            "title": "State"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "state",
+          "detail"
+        ],
+        "title": "Capability"
+      },
+      "CertificateResult": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "certificate",
+            "title": "Kind",
+            "default": "certificate"
+          },
+          "valid": {
+            "type": "boolean",
+            "title": "Valid"
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "valid"
+        ],
+        "title": "CertificateResult"
+      },
+      "CheckStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "running",
+          "completed",
+          "unavailable",
+          "policy_blocked",
+          "probe_refused",
+          "declined",
+          "timed_out",
+          "quota_exhausted",
+          "not_applicable"
+        ],
+        "title": "CheckStatus",
+        "description": "Status vocabulary from FRD section 9."
+      },
+      "CheckType": {
+        "type": "string",
+        "enum": [
+          "local_inspection",
+          "dns_resolution",
+          "destination_contact",
+          "registration",
+          "reputation"
+        ],
+        "title": "CheckType"
+      },
+      "ConsentRecord": {
+        "properties": {
+          "disclosure_id": {
+            "type": "string",
+            "title": "Disclosure Id"
+          },
+          "disclosure_version": {
+            "type": "string",
+            "title": "Disclosure Version"
+          },
+          "provider_id": {
+            "type": "string",
+            "title": "Provider Id"
+          },
+          "target_scope": {
+            "type": "string",
+            "title": "Target Scope"
+          },
+          "data_scope": {
+            "$ref": "#/components/schemas/DataScope"
+          },
+          "fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Fields"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/Decision"
+          },
+          "decided_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Decided At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "disclosure_id",
+          "disclosure_version",
+          "provider_id",
+          "target_scope",
+          "data_scope",
+          "fields",
+          "decision",
+          "decided_at"
+        ],
+        "title": "ConsentRecord"
+      },
+      "ConsentRequest": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Request Id"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "decisions": {
+            "items": {
+              "$ref": "#/components/schemas/DisclosureDecision"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Decisions",
+            "description": "Any pending option not listed is recorded as declined."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "request_id",
+          "revision",
+          "decisions"
+        ],
+        "title": "ConsentRequest"
+      },
+      "Coverage": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "Complete",
+              "Partial"
+            ],
+            "title": "Status"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/EssentialCheck"
+            },
+            "type": "array",
+            "title": "Checks"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "checks"
+        ],
+        "title": "Coverage"
+      },
+      "DataScope": {
+        "type": "string",
+        "enum": [
+          "hostname",
+          "registrable_domain",
+          "exact_url"
+        ],
+        "title": "DataScope",
+        "description": "What the recipient learns about the target."
+      },
+      "Decision": {
+        "type": "string",
+        "enum": [
+          "allow",
+          "deny"
+        ],
+        "title": "Decision"
+      },
+      "DisclosureDecision": {
+        "properties": {
+          "disclosure_id": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Disclosure Id"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/Decision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "disclosure_id",
+          "decision"
+        ],
+        "title": "DisclosureDecision"
+      },
+      "DisclosureOption": {
+        "properties": {
+          "disclosure_id": {
+            "type": "string",
+            "title": "Disclosure Id"
+          },
+          "disclosure_version": {
+            "type": "string",
+            "title": "Disclosure Version"
+          },
+          "check": {
+            "$ref": "#/components/schemas/CheckType"
+          },
+          "provider_id": {
+            "type": "string",
+            "title": "Provider Id"
+          },
+          "provider_name": {
+            "type": "string",
+            "title": "Provider Name"
+          },
+          "target_scope": {
+            "type": "string",
+            "title": "Target Scope",
+            "description": "Registrable domain, or host when there is none"
+          },
+          "data_scope": {
+            "$ref": "#/components/schemas/DataScope"
+          },
+          "fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Fields"
+          },
+          "purpose": {
+            "type": "string",
+            "title": "Purpose"
+          },
+          "essential": {
+            "type": "boolean",
+            "title": "Essential",
+            "description": "Declining this can leave coverage Partial"
+          },
+          "retention_notice": {
+            "type": "string",
+            "title": "Retention Notice"
+          },
+          "simulated": {
+            "type": "boolean",
+            "title": "Simulated",
+            "description": "True when this is a test fixture, not a real provider"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "disclosure_id",
+          "disclosure_version",
+          "check",
+          "provider_id",
+          "provider_name",
+          "target_scope",
+          "data_scope",
+          "fields",
+          "purpose",
+          "essential",
+          "retention_notice",
+          "simulated"
+        ],
+        "title": "DisclosureOption",
+        "description": "One recipient learning one kind of data about one site."
+      },
+      "DnsResult": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "dns",
+            "title": "Kind",
+            "default": "dns"
+          },
+          "addresses": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Addresses"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "addresses"
+        ],
+        "title": "DnsResult"
+      },
+      "ErrorBody": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field"
+          },
+          "retryable": {
+            "type": "boolean",
+            "title": "Retryable",
+            "default": false
+          },
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "request_id"
+        ],
+        "title": "ErrorBody"
+      },
+      "ErrorResponse": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorBody"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "title": "ErrorResponse"
+      },
+      "EssentialCheck": {
+        "properties": {
+          "check": {
+            "type": "string",
+            "enum": [
+              "local_inspection",
+              "destination_resolution",
+              "final_url_reputation"
+            ],
+            "title": "Check"
+          },
+          "satisfied": {
+            "type": "boolean",
+            "title": "Satisfied"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Evidence Ids",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "check",
+          "satisfied",
+          "reason"
+        ],
+        "title": "EssentialCheck"
+      },
+      "Evidence": {
+        "properties": {
+          "evidence_id": {
+            "type": "string",
+            "title": "Evidence Id"
+          },
+          "action_id": {
+            "type": "string",
+            "title": "Action Id"
+          },
+          "investigation_id": {
+            "type": "string",
+            "title": "Investigation Id"
+          },
+          "target_id": {
+            "type": "string",
+            "title": "Target Id"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/TargetScope"
+          },
+          "check": {
+            "$ref": "#/components/schemas/CheckType"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "independence_group": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Independence Group",
+            "description": "Sources sharing a group count once. None means unknown."
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Observed At"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CheckStatus"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/UrlFeatures"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DnsResult"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CertificateResult"
+                  },
+                  {
+                    "$ref": "#/components/schemas/HttpResponse"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RegistrationResult"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ReputationResult"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "kind",
+                  "mapping": {
+                    "certificate": "#/components/schemas/CertificateResult",
+                    "dns": "#/components/schemas/DnsResult",
+                    "http_response": "#/components/schemas/HttpResponse",
+                    "registration": "#/components/schemas/RegistrationResult",
+                    "reputation": "#/components/schemas/ReputationResult",
+                    "url_features": "#/components/schemas/UrlFeatures"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "reason_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Code"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "simulated": {
+            "type": "boolean",
+            "title": "Simulated",
+            "default": false
+          },
+          "rule_contributions": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Rule Contributions",
+            "description": "Matched rules this observation supports, and their points",
+            "default": {}
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "evidence_id",
+          "action_id",
+          "investigation_id",
+          "target_id",
+          "scope",
+          "check",
+          "source",
+          "observed_at",
+          "status",
+          "reason"
+        ],
+        "title": "Evidence"
+      },
+      "Finding": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/FindingKind"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "explanation": {
+            "type": "string",
+            "title": "Explanation"
+          },
+          "rule_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule Id"
+          },
+          "contribution": {
+            "type": "integer",
+            "title": "Contribution",
+            "default": 0
+          },
+          "masked_targets": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Masked Targets"
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sources",
+            "default": []
+          },
+          "evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Evidence Ids",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "title",
+          "explanation",
+          "masked_targets"
+        ],
+        "title": "Finding"
+      },
+      "FindingKind": {
+        "type": "string",
+        "enum": [
+          "corroborated_detection",
+          "unresolved_detection",
+          "rule_match",
+          "historical_detection",
+          "source_unavailable"
+        ],
+        "title": "FindingKind"
+      },
+      "Health": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "available",
+              "degraded",
+              "unavailable",
+              "unknown"
+            ],
+            "title": "Status"
+          },
+          "service": {
+            "type": "string",
+            "title": "Service"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "investigation_ready": {
+            "type": "boolean",
+            "title": "Investigation Ready"
+          },
+          "policy_version": {
+            "type": "string",
+            "title": "Policy Version"
+          },
+          "fixture_mode": {
+            "type": "boolean",
+            "title": "Fixture Mode"
+          },
+          "capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/Capability"
+            },
+            "type": "array",
+            "title": "Capabilities"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "service",
+          "version",
+          "investigation_ready",
+          "policy_version",
+          "fixture_mode",
+          "capabilities"
+        ],
+        "title": "Health"
+      },
+      "HttpResponse": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "http_response",
+            "title": "Kind",
+            "default": "http_response"
+          },
+          "status_code": {
+            "type": "integer",
+            "title": "Status Code"
+          },
+          "is_redirect": {
+            "type": "boolean",
+            "title": "Is Redirect"
+          },
+          "location_target_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location Target Id"
+          },
+          "security_headers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Security Headers",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status_code",
+          "is_redirect"
+        ],
+        "title": "HttpResponse",
+        "description": "One response. Redirects are recorded here and never followed by the tool."
+      },
+      "InputType": {
+        "type": "string",
+        "enum": [
+          "image",
+          "url"
+        ],
+        "title": "InputType"
+      },
+      "InvestigationStarted": {
+        "properties": {
+          "investigation_id": {
+            "type": "string",
+            "title": "Investigation Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/InvestigationStatus"
+          },
+          "status_path": {
+            "type": "string",
+            "title": "Status Path"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "investigation_id",
+          "status",
+          "status_path"
+        ],
+        "title": "InvestigationStarted"
+      },
+      "InvestigationStatus": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "running",
+          "awaiting_consent",
+          "completed",
+          "cancelled",
+          "failed"
+        ],
+        "title": "InvestigationStatus"
+      },
+      "InvestigationView": {
+        "properties": {
+          "investigation_id": {
+            "type": "string",
+            "title": "Investigation Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/InvestigationStatus"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "policy_version": {
+            "type": "string",
+            "title": "Policy Version"
+          },
+          "selected_target": {
+            "$ref": "#/components/schemas/TargetView"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "deadline_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Deadline At"
+          },
+          "completed_steps": {
+            "type": "integer",
+            "title": "Completed Steps"
+          },
+          "timeline": {
+            "items": {
+              "$ref": "#/components/schemas/Action"
+            },
+            "type": "array",
+            "title": "Timeline"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/TargetView"
+            },
+            "type": "array",
+            "title": "Targets"
+          },
+          "pending_consent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PendingConsent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stop_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StopReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "coverage": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "Complete",
+                  "Partial"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coverage"
+          },
+          "report_available": {
+            "type": "boolean",
+            "title": "Report Available"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "investigation_id",
+          "status",
+          "revision",
+          "policy_version",
+          "selected_target",
+          "started_at",
+          "deadline_at",
+          "completed_steps",
+          "timeline",
+          "targets",
+          "pending_consent",
+          "stop_reason",
+          "coverage",
+          "report_available"
+        ],
+        "title": "InvestigationView"
+      },
+      "LookalikeHit": {
+        "properties": {
+          "brand": {
+            "type": "string",
+            "title": "Brand"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "brand",
+          "label"
+        ],
+        "title": "LookalikeHit"
+      },
+      "MissingCheck": {
+        "properties": {
+          "check": {
+            "$ref": "#/components/schemas/CheckType"
+          },
+          "provider_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Id"
+          },
+          "masked_target": {
+            "type": "string",
+            "title": "Masked Target"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "check",
+          "provider_id",
+          "masked_target",
+          "status",
+          "reason"
+        ],
+        "title": "MissingCheck"
+      },
+      "NestedUrl": {
+        "properties": {
+          "parameter": {
+            "type": "string",
+            "title": "Parameter"
+          },
+          "nested_host": {
+            "type": "string",
+            "title": "Nested Host"
+          },
+          "recognized_key": {
+            "type": "boolean",
+            "title": "Recognized Key"
+          },
+          "percent_encoded": {
+            "type": "boolean",
+            "title": "Percent Encoded"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "parameter",
+          "nested_host",
+          "recognized_key",
+          "percent_encoded"
+        ],
+        "title": "NestedUrl"
+      },
+      "PendingConsent": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          },
+          "requested_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Requested At"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/DisclosureOption"
+            },
+            "type": "array",
+            "title": "Options"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "request_id",
+          "requested_at",
+          "reason",
+          "options"
+        ],
+        "title": "PendingConsent"
+      },
+      "Preview": {
+        "properties": {
+          "preview_id": {
+            "type": "string",
+            "title": "Preview Id"
+          },
+          "input_type": {
+            "$ref": "#/components/schemas/InputType"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/Candidate"
+            },
+            "type": "array",
+            "title": "Candidates"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "preview_id",
+          "input_type",
+          "expires_at",
+          "candidates"
+        ],
+        "title": "Preview"
+      },
+      "Question": {
+        "properties": {
+          "question_id": {
+            "type": "string",
+            "title": "Question Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "answered",
+              "unanswerable"
+            ],
+            "title": "Status"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Evidence Ids",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "question_id",
+          "text",
+          "status",
+          "reason"
+        ],
+        "title": "Question"
+      },
+      "RedirectHop": {
+        "properties": {
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "source": {
+            "$ref": "#/components/schemas/TargetView"
+          },
+          "status_code": {
+            "type": "integer",
+            "title": "Status Code"
+          },
+          "destination": {
+            "$ref": "#/components/schemas/TargetView"
+          },
+          "evidence_id": {
+            "type": "string",
+            "title": "Evidence Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "index",
+          "source",
+          "status_code",
+          "destination",
+          "evidence_id"
+        ],
+        "title": "RedirectHop"
+      },
+      "ReferenceVersions": {
+        "properties": {
+          "public_suffix_list": {
+            "type": "string",
+            "title": "Public Suffix List"
+          },
+          "confusables": {
+            "type": "string",
+            "title": "Confusables"
+          },
+          "shortening_hosts": {
+            "type": "string",
+            "title": "Shortening Hosts"
+          },
+          "brands": {
+            "type": "string",
+            "title": "Brands"
+          },
+          "suffix_watchlist": {
+            "type": "string",
+            "title": "Suffix Watchlist"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "public_suffix_list",
+          "confusables",
+          "shortening_hosts",
+          "brands",
+          "suffix_watchlist"
+        ],
+        "title": "ReferenceVersions"
+      },
+      "RegistrationResult": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "registration",
+            "title": "Kind",
+            "default": "registration"
+          },
+          "registered_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Registered At"
+          },
+          "registrar": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Registrar"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "registered_at"
+        ],
+        "title": "RegistrationResult"
+      },
+      "Report": {
+        "properties": {
+          "report_id": {
+            "type": "string",
+            "title": "Report Id"
+          },
+          "investigation_id": {
+            "type": "string",
+            "title": "Investigation Id"
+          },
+          "input_type": {
+            "$ref": "#/components/schemas/InputType"
+          },
+          "submitted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Submitted At"
+          },
+          "analysis_time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Analysis Time"
+          },
+          "interrupted": {
+            "type": "boolean",
+            "title": "Interrupted",
+            "description": "True when the scan was cancelled before it finished"
+          },
+          "stop_reason": {
+            "$ref": "#/components/schemas/StopReason"
+          },
+          "contains_simulated_evidence": {
+            "type": "boolean",
+            "title": "Contains Simulated Evidence"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/VerdictDecision"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Score"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null means Not assessed. It does not mean zero."
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/Coverage"
+          },
+          "original": {
+            "$ref": "#/components/schemas/TargetView"
+          },
+          "final": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TargetView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_confirmed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TargetView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "redirects": {
+            "items": {
+              "$ref": "#/components/schemas/RedirectHop"
+            },
+            "type": "array",
+            "title": "Redirects"
+          },
+          "resolution": {
+            "type": "string",
+            "title": "Resolution"
+          },
+          "accessibility": {
+            "$ref": "#/components/schemas/Accessibility"
+          },
+          "policy_blocks": {
+            "items": {
+              "$ref": "#/components/schemas/MissingCheck"
+            },
+            "type": "array",
+            "title": "Policy Blocks"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "type": "array",
+            "title": "Findings"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/RuleOutcome"
+            },
+            "type": "array",
+            "title": "Rules"
+          },
+          "not_assessed_rules": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Not Assessed Rules"
+          },
+          "missing_checks": {
+            "items": {
+              "$ref": "#/components/schemas/MissingCheck"
+            },
+            "type": "array",
+            "title": "Missing Checks"
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/Question"
+            },
+            "type": "array",
+            "title": "Questions"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/TargetView"
+            },
+            "type": "array",
+            "title": "Targets"
+          },
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/Action"
+            },
+            "type": "array",
+            "title": "Actions"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/Evidence"
+            },
+            "type": "array",
+            "title": "Evidence"
+          },
+          "consents": {
+            "items": {
+              "$ref": "#/components/schemas/ConsentRecord"
+            },
+            "type": "array",
+            "title": "Consents"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Limitations"
+          },
+          "policy_version": {
+            "type": "string",
+            "title": "Policy Version"
+          },
+          "reference_versions": {
+            "$ref": "#/components/schemas/ReferenceVersions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "report_id",
+          "investigation_id",
+          "input_type",
+          "submitted_at",
+          "analysis_time",
+          "interrupted",
+          "stop_reason",
+          "contains_simulated_evidence",
+          "verdict",
+          "score",
+          "coverage",
+          "original",
+          "final",
+          "last_confirmed",
+          "redirects",
+          "resolution",
+          "accessibility",
+          "policy_blocks",
+          "findings",
+          "rules",
+          "not_assessed_rules",
+          "missing_checks",
+          "questions",
+          "targets",
+          "actions",
+          "evidence",
+          "consents",
+          "limitations",
+          "policy_version",
+          "reference_versions"
+        ],
+        "title": "Report"
+      },
+      "ReputationResult": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "reputation",
+            "title": "Kind",
+            "default": "reputation"
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "detection",
+              "no_match"
+            ],
+            "title": "Result"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "result"
+        ],
+        "title": "ReputationResult"
+      },
+      "RuleOutcome": {
+        "properties": {
+          "rule_id": {
+            "type": "string",
+            "title": "Rule Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RuleStatus"
+          },
+          "points": {
+            "type": "integer",
+            "title": "Points",
+            "description": "Weight in the policy"
+          },
+          "contribution": {
+            "type": "integer",
+            "title": "Contribution",
+            "description": "Points this rule added to the raw score"
+          },
+          "criterion": {
+            "type": "string",
+            "title": "Criterion"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/RuleTargetResult"
+            },
+            "type": "array",
+            "title": "Targets",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "rule_id",
+          "title",
+          "status",
+          "points",
+          "contribution",
+          "criterion",
+          "reason"
+        ],
+        "title": "RuleOutcome"
+      },
+      "RuleStatus": {
+        "type": "string",
+        "enum": [
+          "matched",
+          "not_matched",
+          "not_assessed",
+          "not_applicable"
+        ],
+        "title": "RuleStatus"
+      },
+      "RuleTargetResult": {
+        "properties": {
+          "target_id": {
+            "type": "string",
+            "title": "Target Id"
+          },
+          "masked_target": {
+            "type": "string",
+            "title": "Masked Target"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RuleStatus"
+          },
+          "observed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sources",
+            "default": []
+          },
+          "evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Evidence Ids",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "target_id",
+          "masked_target",
+          "status",
+          "reason"
+        ],
+        "title": "RuleTargetResult"
+      },
+      "Score": {
+        "properties": {
+          "raw": {
+            "type": "integer",
+            "title": "Raw"
+          },
+          "capped": {
+            "type": "integer",
+            "title": "Capped"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "raw",
+          "capped"
+        ],
+        "title": "Score"
+      },
+      "SessionCreated": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "title": "Token",
+            "description": "Send as `Authorization: Bearer <token>`. Shown once."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "inactivity_minutes": {
+            "type": "integer",
+            "title": "Inactivity Minutes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "token",
+          "expires_at",
+          "inactivity_minutes"
+        ],
+        "title": "SessionCreated"
+      },
+      "StartInvestigationRequest": {
+        "properties": {
+          "preview_id": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Preview Id"
+          },
+          "candidate_id": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Candidate Id"
+          },
+          "grants": {
+            "items": {
+              "$ref": "#/components/schemas/DisclosureDecision"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Grants",
+            "description": "Anything not listed is recorded as declined.",
+            "default": []
+          },
+          "idempotency_key": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "Idempotency Key"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "preview_id",
+          "candidate_id",
+          "idempotency_key"
+        ],
+        "title": "StartInvestigationRequest"
+      },
+      "StopReason": {
+        "type": "string",
+        "enum": [
+          "all_questions_resolved",
+          "no_permitted_action",
+          "deadline_exceeded",
+          "cancelled",
+          "coordination_failure"
+        ],
+        "title": "StopReason"
+      },
+      "TargetScope": {
+        "type": "string",
+        "enum": [
+          "url",
+          "host",
+          "domain"
+        ],
+        "title": "TargetScope"
+      },
+      "TargetView": {
+        "properties": {
+          "target_id": {
+            "type": "string",
+            "title": "Target Id"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/TargetScope"
+          },
+          "masked": {
+            "type": "string",
+            "title": "Masked"
+          },
+          "host": {
+            "type": "string",
+            "title": "Host"
+          },
+          "registrable_domain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Registrable Domain"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "target_id",
+          "scope",
+          "masked",
+          "host",
+          "registrable_domain"
+        ],
+        "title": "TargetView"
+      },
+      "UrlFeatures": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "url_features",
+            "title": "Kind",
+            "default": "url_features"
+          },
+          "scheme": {
+            "type": "string",
+            "enum": [
+              "http",
+              "https"
+            ],
+            "title": "Scheme"
+          },
+          "host": {
+            "type": "string",
+            "title": "Host"
+          },
+          "unicode_host": {
+            "type": "string",
+            "title": "Unicode Host"
+          },
+          "is_ip": {
+            "type": "boolean",
+            "title": "Is Ip"
+          },
+          "registrable_domain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Registrable Domain"
+          },
+          "suffix": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suffix"
+          },
+          "suffix_data_available": {
+            "type": "boolean",
+            "title": "Suffix Data Available"
+          },
+          "length": {
+            "type": "integer",
+            "title": "Length"
+          },
+          "subdomain_labels": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subdomain Labels"
+          },
+          "host_digits": {
+            "type": "integer",
+            "title": "Host Digits"
+          },
+          "host_hyphens": {
+            "type": "integer",
+            "title": "Host Hyphens"
+          },
+          "has_query": {
+            "type": "boolean",
+            "title": "Has Query"
+          },
+          "nested_urls": {
+            "items": {
+              "$ref": "#/components/schemas/NestedUrl"
+            },
+            "type": "array",
+            "title": "Nested Urls"
+          },
+          "brand_hits": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BrandHit"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand Hits"
+          },
+          "lookalikes": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LookalikeHit"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lookalikes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "scheme",
+          "host",
+          "unicode_host",
+          "is_ip",
+          "registrable_domain",
+          "suffix",
+          "suffix_data_available",
+          "length",
+          "subdomain_labels",
+          "host_digits",
+          "host_hyphens",
+          "has_query",
+          "nested_urls",
+          "brand_hits",
+          "lookalikes"
+        ],
+        "title": "UrlFeatures",
+        "description": "Local facts about one address. None means the comparison could not be made."
+      },
+      "UrlPreviewRequest": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Url"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "title": "UrlPreviewRequest"
+      },
+      "Verdict": {
+        "type": "string",
+        "enum": [
+          "High risk",
+          "Suspicious",
+          "Inconclusive",
+          "No strong warning observed"
+        ],
+        "title": "Verdict"
+      },
+      "VerdictDecision": {
+        "properties": {
+          "verdict": {
+            "$ref": "#/components/schemas/Verdict"
+          },
+          "decision_row": {
+            "type": "integer",
+            "maximum": 4.0,
+            "minimum": 1.0,
+            "title": "Decision Row",
+            "description": "First matching row of FRD BR-03"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "guidance": {
+            "type": "string",
+            "title": "Guidance"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "verdict",
+          "decision_row",
+          "reason",
+          "guidance"
+        ],
+        "title": "VerdictDecision"
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "type": "http",
+        "description": "Token from POST /api/v1/sessions",
+        "scheme": "bearer"
+      }
+    }
+  }
+}
