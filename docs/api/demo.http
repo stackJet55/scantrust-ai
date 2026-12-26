@@ -1,0 +1,65 @@
+# Replayable requests for the VS Code "REST Client" extension.
+# Start the API with fixtures first (see README). Run the requests from top to bottom.
+@base = http://localhost:8000/api/v1
+
+### Health
+GET {{base}}/health
+
+### 1. Session
+# @name session
+POST {{base}}/sessions
+
+### 2. Preview. This contacts nothing.
+# @name preview
+POST {{base}}/preview/url
+Authorization: Bearer {{session.response.body.token}}
+Content-Type: application/json
+
+{"url": "https://bit.ly/qr-demo"}
+
+### 3. Start, allowing DNS and destination contact. Everything else is declined.
+# @name start
+POST {{base}}/investigations
+Authorization: Bearer {{session.response.body.token}}
+Content-Type: application/json
+
+{
+  "preview_id": "{{preview.response.body.preview_id}}",
+  "candidate_id": "{{preview.response.body.candidates[0].candidate_id}}",
+  "idempotency_key": "demo-run-0001",
+  "grants": [
+    {"disclosure_id": "{{preview.response.body.candidates[0].disclosures[0].disclosure_id}}", "decision": "allow"},
+    {"disclosure_id": "{{preview.response.body.candidates[0].disclosures[1].disclosure_id}}", "decision": "allow"}
+  ]
+}
+
+### 4. Poll. The scan pauses because the short link leads to a new site.
+# @name status
+GET {{base}}/investigations/{{start.response.body.investigation_id}}
+Authorization: Bearer {{session.response.body.token}}
+
+### 5. Answer the permission request within 90 seconds of the start
+POST {{base}}/investigations/{{start.response.body.investigation_id}}/consent
+Authorization: Bearer {{session.response.body.token}}
+Content-Type: application/json
+
+{
+  "request_id": "{{status.response.body.pending_consent.request_id}}",
+  "revision": {{status.response.body.revision}},
+  "decisions": [
+    {"disclosure_id": "{{status.response.body.pending_consent.options[0].disclosure_id}}", "decision": "allow"},
+    {"disclosure_id": "{{status.response.body.pending_consent.options[1].disclosure_id}}", "decision": "allow"}
+  ]
+}
+
+### 6. Report
+GET {{base}}/investigations/{{start.response.body.investigation_id}}/report
+Authorization: Bearer {{session.response.body.token}}
+
+### Cancel. Use this instead of step 5 on a second run.
+POST {{base}}/investigations/{{start.response.body.investigation_id}}/cancel
+Authorization: Bearer {{session.response.body.token}}
+
+### 7. Clear everything
+DELETE {{base}}/sessions/current
+Authorization: Bearer {{session.response.body.token}}

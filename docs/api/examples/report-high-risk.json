@@ -1,0 +1,1524 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/investigations/inv-example-005/report",
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "report_id": "rpt-example-005",
+      "investigation_id": "inv-example-005",
+      "input_type": "url",
+      "submitted_at": "2026-12-26T12:00:00Z",
+      "analysis_time": "2026-12-26T12:00:00Z",
+      "interrupted": false,
+      "stop_reason": "all_questions_resolved",
+      "contains_simulated_evidence": true,
+      "verdict": {
+        "verdict": "High risk",
+        "decision_row": 1,
+        "reason": "Two independent sources currently report the same exact address as harmful.",
+        "guidance": "Avoid the link. Reach the organization independently."
+      },
+      "score": {
+        "raw": 50,
+        "capped": 50
+      },
+      "coverage": {
+        "status": "Complete",
+        "checks": [
+          {
+            "check": "local_inspection",
+            "satisfied": true,
+            "reason": "The address was inspected locally.",
+            "evidence_ids": [
+              "ev-001"
+            ]
+          },
+          {
+            "check": "destination_resolution",
+            "satisfied": true,
+            "reason": "The final address answered directly.",
+            "evidence_ids": [
+              "ev-004",
+              "ev-010"
+            ]
+          },
+          {
+            "check": "final_url_reputation",
+            "satisfied": true,
+            "reason": "A current result exists for the exact final address.",
+            "evidence_ids": [
+              "ev-012",
+              "ev-013"
+            ]
+          }
+        ]
+      },
+      "original": {
+        "target_id": "tgt-001",
+        "scope": "url",
+        "masked": "https://bit.ly/confirmed",
+        "host": "bit.ly",
+        "registrable_domain": "bit.ly"
+      },
+      "final": {
+        "target_id": "tgt-004",
+        "scope": "url",
+        "masked": "https://www.example.net/claim",
+        "host": "www.example.net",
+        "registrable_domain": "example.net"
+      },
+      "last_confirmed": {
+        "target_id": "tgt-004",
+        "scope": "url",
+        "masked": "https://www.example.net/claim",
+        "host": "www.example.net",
+        "registrable_domain": "example.net"
+      },
+      "redirects": [
+        {
+          "index": 1,
+          "source": {
+            "target_id": "tgt-001",
+            "scope": "url",
+            "masked": "https://bit.ly/confirmed",
+            "host": "bit.ly",
+            "registrable_domain": "bit.ly"
+          },
+          "status_code": 302,
+          "destination": {
+            "target_id": "tgt-004",
+            "scope": "url",
+            "masked": "https://www.example.net/claim",
+            "host": "www.example.net",
+            "registrable_domain": "example.net"
+          },
+          "evidence_id": "ev-004"
+        }
+      ],
+      "resolution": "The final address answered directly.",
+      "accessibility": {
+        "state": "accessible",
+        "status_code": 200
+      },
+      "policy_blocks": [],
+      "findings": [
+        {
+          "kind": "corroborated_detection",
+          "title": "Reported as harmful by independent sources",
+          "explanation": "Current detection for the exact address.",
+          "rule_id": "R-14",
+          "contribution": 25,
+          "masked_targets": [
+            "https://www.example.net/claim"
+          ],
+          "sources": [
+            "fixture-reputation-a",
+            "fixture-reputation-b"
+          ],
+          "evidence_ids": [
+            "ev-012",
+            "ev-013"
+          ]
+        },
+        {
+          "kind": "rule_match",
+          "title": "Domain registered less than 30 days ago",
+          "explanation": "The domain was registered 10 days before this analysis.",
+          "rule_id": "R-08",
+          "contribution": 15,
+          "masked_targets": [
+            "example.net"
+          ],
+          "sources": [
+            "fixture-registration"
+          ],
+          "evidence_ids": [
+            "ev-011"
+          ]
+        },
+        {
+          "kind": "rule_match",
+          "title": "Known link-shortening service",
+          "explanation": "A shortening service hides the real destination.",
+          "rule_id": "R-07",
+          "contribution": 10,
+          "masked_targets": [
+            "https://bit.ly/confirmed"
+          ],
+          "sources": [
+            "local"
+          ],
+          "evidence_ids": [
+            "ev-001"
+          ]
+        }
+      ],
+      "rules": [
+        {
+          "rule_id": "R-01",
+          "title": "Unusually long address",
+          "status": "not_matched",
+          "points": 5,
+          "contribution": 0,
+          "criterion": "Original address longer than 200 characters",
+          "reason": "24 characters, within the limit of 200.",
+          "targets": [
+            {
+              "target_id": "tgt-001",
+              "masked_target": "https://bit.ly/confirmed",
+              "status": "not_matched",
+              "observed": "24",
+              "reason": "24 characters, within the limit of 200.",
+              "sources": [
+                "local"
+              ],
+              "evidence_ids": [
+                "ev-001"
+              ]
+            },
+            {
+              "target_id": "tgt-004",
+              "masked_target": "https://www.example.net/claim",
+              "status": "not_matched",
+              "observed": "29",
+              "reason": "29 characters, within the limit of 200.",
+              "sources": [
+                "local"
+              ],
+              "evidence_ids": [
+                "ev-005"
+              ]
+            }
+          ]
+        },
+        {
+          "rule_id": "R-02",
+          "title": "Address uses a literal network address",
+          "status": "not_matched",
+          "points": 15,
+          "contribution": 0,
+          "criterion": "Host is a literal network address",
+          "reason": "The host is a name.",
+          "targets": [
+            {
+              "target_id": "tgt-001",
+              "masked_target": "https://bit.ly/confirmed",
+              "status": "not_matched",
+              "observed": "bit.ly",
+              "reason": "The host is a name.",
+              "sources": [
+                "local"
+              ],
+              "evidence_ids": [
+                "ev-001"
+              ]
+            },
+            {
+              "target_id": "tgt-004",
+              "masked_target": "https://www.example.net/claim",
+              "status": "not_matched",
+              "observed": "www.example.net",
+              "reason": "The host is a name.",
+              "sources": [
+                "local"
+              ],
+              "evidence_ids": [
+                "ev-005"
+              ]
+            }
+          ]
+        },
+        {
+          "rule_id": "R-03",
+          "title": "Many subdomain levels",
+          "status": "not_matched",
+          "points": 10,
+          "contribution": 0,
+          "criterion": "More than 3 labels before the registrable domain",
+          "reason": "0 subdomain levels, within the limit of 3.",
+          "targets": [
+            {
+              "target_id": "tgt-001",
+              "masked_target": "https://bit.ly/confirmed",
+              "status": "not_matched",
+              "observed": "0",
+              "reason": "0 subdomain levels, within the limit of 3.",
+              "sources": [
+                "local"
+              ],
+              "evidence_ids": [
+                "ev-001"
+              ]
+            },
+            {
+              "target_id": "tgt-004",
+              "masked_target": "https://www.example.net/claim",
+              "status": "not_matched",
+              "observed": "1",
+              "reason": "1 subdomain levels, within the limit of 3.",
+              "sources": [
+                "local"
+              ],
+              "evidence_ids": [
+                "ev-005"
+              ]
+            }
+          ]
+        },
+        {
+          "rule_id": "R-04",
+          "title": "Many digits or hyphens in the host",
+          "status": "not_matched",
+          "points": 5,
+          "contribution": 0,
+          "criterion": "More than 5 digits or 3 hyphens",
+          "reason": "The host has 0 digits, 0 hyphens.",
+          "targets": [
+            {
+              "target_id": "tgt-001",
+              "masked_target": "https://bit.ly/confirmed",
+              "status": "not_matched",
+              "observed": "0 digits, 0 hyphens",
+              "reason": "The host has 0 digits, 0 hyphens.",
+              "sources": [
+                "local"
+              ],
+              "evidence_ids": [
+                "ev-001"
+              ]
+            },
+            {
+              "target_id": "tgt-004",
+              "masked_target": "https://www.example.net/claim",
+              "status": "not_matched",
+              "observed": "0 digits, 0 hyphens",
+              "reason": "The host has 0 digits, 0 hyphens.",
+              "sources": [
+                "local"
+              ],
+              "evidence_ids": [
+                "ev-005"
+              ]
+            }
+          ]
+        },
+        {
+          "rule_id": "R-05",
+          "title": "Suffix on the watchlist",
+          "status": "not_assessed",
+          "points": 15,
+          "contribution": 0,
+          "criterion": "Suffix appears on the watchlist",
+          "reason": "The suffix watchlist is empty in this policy.",
+          "targets": [
+            {
+              "target_id": "tgt-001",
+              "masked_target": "https://bit.ly/confirmed",
+              "status": "not_assessed",
+              "observed": "ly",
+              "reason": "The suffix watchlist is empty in this policy.",
+              "sources": [
+                "local"
+              ],
+              "evidence_ids": [
+                "ev-001"
+              ]
+            },
+            {
+              "target_id": "tgt-004",
+              "masked_target": "https://www.example.net/claim",
+              "status": "not_assessed",
+              "observed": "net",
+              "reason": "The suffix watchlist is empty in this policy.",
+              "sources": [
+                "local"
+              ],
+              "evidence_ids": [
+                "ev-005"
+              ]
+            }
+          ]
+        },
+        {
+          "rule_id": "R-06",
+          "title": "Another web address nested in the query",
+          "status": "not_matched",
+          "points": 10,
+          "contribution": 0,
+          "criterion": "Query value is an http(s) address and has a known key or percent encoding",
+          "reason": "No qualifying web address is nested in the query.",
+          "targets": [
+            {
+              "target_id": "tgt-001",
+              "masked_target": "https://bit.ly/confirmed",
+              "status": "not_matched",
+              "observed": null,
+              "reason": "No qualifying web address is nested in the query.",
+              "sources": [
+                "local"
+              ],
+              "evidence_ids": [
+                "ev-001"
+              ]
+            },
+            {
+              "target_id": "tgt-004",
+              "masked_target": "https://www.example.net/claim",
+              "status": "not_matched",
+              "observed": null,
+              "reason": "No qualifying web address is nested in the query.",
+              "sources": [
+                "local"
+              ],
+              "evidence_ids": [
+                "ev-005"
+              ]
+            }
+          ]
+        },
+        {
+          "rule_id": "R-07",
+          "title": "Known link-shortening service",
+          "status": "matched",
+          "points": 10,
+          "contribution": 10,
+          "criterion": "Host equals a listed shortening service",
+          "reason": "A shortening service hides the real destination.",
+          "targets": [
+            {
+              "target_id": "tgt-001",
+              "masked_target": "https://bit.ly/confirmed",
+              "status": "matched",
+              "observed": "bit.ly",
+              "reason": "A shortening service hides the real destination.",
+              "sources": [
+                "local"
+              ],
+              "evidence_ids": [
+                "ev-001"
+              ]
+            },
+            {
+              "target_id": "tgt-004",
+              "masked_target": "https://www.example.net/claim",
+              "status": "not_matched",
+              "observed": "www.example.net",
+              "reason": "The host is not a listed shortening service.",
+              "sources": [
+                "local"
+              ],
+              "evidence_ids": [
+                "ev-005"
+              ]
+            }
+          ]
+        },
+        {
+          "rule_id": "R-08",
+          "title": "Domain registered less than 30 days ago",
+          "status": "matched",
+          "points": 15,
+          "contribution": 15,
+          "criterion": "Registered under 30 days ago",
+          "reason": "The domain was registered 10 days before this analysis.",
+          "targets": [
+            {
+              "target_id": "tgt-003",
+              "masked_target": "bit.ly",
+              "status": "not_matched",
+              "observed": "5000 days",
+              "reason": "The domain was registered 5000 days before this analysis.",
+              "sources": [
+                "fixture-registration"
+              ],
+              "evidence_ids": [
+                "ev-006"
+              ]
+            },
+            {
+              "target_id": "tgt-006",
+              "masked_target": "example.net",
+              "status": "matched",
+              "observed": "10 days",
+              "reason": "The domain was registered 10 days before this analysis.",
+              "sources": [
+                "fixture-registration"
+              ],
+              "evidence_ids": [
+                "ev-011"
+              ]
+            }
+          ]
+        },
+        {
+          "rule_id": "R-09",
+          "title": "Domain registered 30 to 90 days ago",
+          "status": "not_matched",
+          "points": 5,
+          "contribution": 0,
+          "criterion": "Registered 30 to 90 days ago",
+          "reason": "The domain was registered 5000 days before this analysis.",
+          "targets": [
+            {
+              "target_id": "tgt-003",
+              "masked_target": "bit.ly",
+              "status": "not_matched",
+              "observed": "5000 days",
+              "reason": "The domain was registered 5000 days before this analysis.",
+              "sources": [
+                "fixture-registration"
+              ],
+              "evidence_ids": [
+                "ev-006"
+              ]
+            },
+            {
+              "target_id": "tgt-006",
+              "masked_target": "example.net",
+              "status": "not_matched",
+              "observed": "10 days",
+              "reason": "The domain was registered 10 days before this analysis.",
+              "sources": [
+                "fixture-registration"
+              ],
+              "evidence_ids": [
+                "ev-011"
+              ]
+            }
+          ]
+        },
+        {
+          "rule_id": "R-10",
+          "title": "Brand name outside its recognized domain",
+          "status": "not_matched",
+          "points": 20,
+          "contribution": 0,
+          "criterion": "Brand token in path or subdomain outside its recognized domains",
+          "reason": "No listed brand appears outside its own domain.",
+          "targets": [
+            {
+              "target_id": "tgt-001",
+              "masked_target": "https://bit.ly/confirmed",
+              "status": "not_matched",
+              "observed": null,
+              "reason": "No listed brand appears outside its own domain.",
+              "sources": [
+                "local"
+              ],
+              "evidence_ids": [
+                "ev-001"
+              ]
+            },
+            {
+              "target_id": "tgt-004",
+              "masked_target": "https://www.example.net/claim",
+              "status": "not_matched",
+              "observed": null,
+              "reason": "No listed brand appears outside its own domain.",
+              "sources": [
+                "local"
+              ],
+              "evidence_ids": [
+                "ev-005"
+              ]
+            }
+          ]
+        },
+        {
+          "rule_id": "R-11",
+          "title": "Unencrypted web connection",
+          "status": "not_applicable",
+          "points": 10,
+          "contribution": 0,
+          "criterion": "Address uses http",
+          "reason": "The address uses HTTPS.",
+          "targets": [
+            {
+              "target_id": "tgt-001",
+              "masked_target": "https://bit.ly/confirmed",
+              "status": "not_applicable",
+              "observed": "https",
+              "reason": "The address uses HTTPS.",
+              "sources": [
+                "local"
+              ],
+              "evidence_ids": [
+                "ev-001"
+              ]
+            },
+            {
+              "target_id": "tgt-004",
+              "masked_target": "https://www.example.net/claim",
+              "status": "not_applicable",
+              "observed": "https",
+              "reason": "The address uses HTTPS.",
+              "sources": [
+                "local"
+              ],
+              "evidence_ids": [
+                "ev-005"
+              ]
+            }
+          ]
+        },
+        {
+          "rule_id": "R-12",
+          "title": "Long redirect chain",
+          "status": "not_matched",
+          "points": 15,
+          "contribution": 0,
+          "criterion": "More than 3 observed redirects",
+          "reason": "1 observed redirects, within the limit of 3.",
+          "targets": [
+            {
+              "target_id": "tgt-001",
+              "masked_target": "https://bit.ly/confirmed",
+              "status": "not_matched",
+              "observed": "1",
+              "reason": "1 observed redirects, within the limit of 3.",
+              "sources": [
+                "redirect_trail"
+              ],
+              "evidence_ids": [
+                "ev-004",
+                "ev-010"
+              ]
+            }
+          ]
+        },
+        {
+          "rule_id": "R-13",
+          "title": "Certificate validation failed",
+          "status": "not_matched",
+          "points": 15,
+          "contribution": 0,
+          "criterion": "Certificate validation fails on an HTTPS address",
+          "reason": "The certificate is valid. This is not proof of safety.",
+          "targets": [
+            {
+              "target_id": "tgt-001",
+              "masked_target": "https://bit.ly/confirmed",
+              "status": "not_matched",
+              "observed": "valid",
+              "reason": "The certificate is valid. This is not proof of safety.",
+              "sources": [
+                "destination-site"
+              ],
+              "evidence_ids": [
+                "ev-003"
+              ]
+            },
+            {
+              "target_id": "tgt-004",
+              "masked_target": "https://www.example.net/claim",
+              "status": "not_matched",
+              "observed": "valid",
+              "reason": "The certificate is valid. This is not proof of safety.",
+              "sources": [
+                "destination-site"
+              ],
+              "evidence_ids": [
+                "ev-009"
+              ]
+            }
+          ]
+        },
+        {
+          "rule_id": "R-14",
+          "title": "Reputation source reports a detection",
+          "status": "matched",
+          "points": 25,
+          "contribution": 25,
+          "criterion": "A current reputation result reports a detection",
+          "reason": "A reputation source reports a detection.",
+          "targets": [
+            {
+              "target_id": "tgt-001",
+              "masked_target": "https://bit.ly/confirmed",
+              "status": "not_matched",
+              "observed": "no known match",
+              "reason": "No known match. This is not proof of safety.",
+              "sources": [
+                "fixture-reputation-a"
+              ],
+              "evidence_ids": [
+                "ev-007"
+              ]
+            },
+            {
+              "target_id": "tgt-004",
+              "masked_target": "https://www.example.net/claim",
+              "status": "matched",
+              "observed": "2 detection(s)",
+              "reason": "A reputation source reports a detection.",
+              "sources": [
+                "fixture-reputation-a",
+                "fixture-reputation-b"
+              ],
+              "evidence_ids": [
+                "ev-012",
+                "ev-013"
+              ]
+            }
+          ]
+        },
+        {
+          "rule_id": "R-15",
+          "title": "Host visually imitates a brand",
+          "status": "not_matched",
+          "points": 20,
+          "contribution": 0,
+          "criterion": "UTS #39 skeleton of a host label equals that of a brand",
+          "reason": "No host label looks like a listed brand.",
+          "targets": [
+            {
+              "target_id": "tgt-001",
+              "masked_target": "https://bit.ly/confirmed",
+              "status": "not_matched",
+              "observed": "bit.ly",
+              "reason": "No host label looks like a listed brand.",
+              "sources": [
+                "local"
+              ],
+              "evidence_ids": [
+                "ev-001"
+              ]
+            },
+            {
+              "target_id": "tgt-004",
+              "masked_target": "https://www.example.net/claim",
+              "status": "not_matched",
+              "observed": "www.example.net",
+              "reason": "No host label looks like a listed brand.",
+              "sources": [
+                "local"
+              ],
+              "evidence_ids": [
+                "ev-005"
+              ]
+            }
+          ]
+        }
+      ],
+      "not_assessed_rules": [
+        "R-05"
+      ],
+      "missing_checks": [],
+      "questions": [
+        {
+          "question_id": "target",
+          "text": "What is the parsed target?",
+          "status": "answered",
+          "reason": "The address was parsed.",
+          "evidence_ids": [
+            "ev-001"
+          ]
+        },
+        {
+          "question_id": "destination",
+          "text": "Is the final destination confirmed?",
+          "status": "answered",
+          "reason": "The final address answered directly.",
+          "evidence_ids": [
+            "ev-004",
+            "ev-010"
+          ]
+        },
+        {
+          "question_id": "registration",
+          "text": "When were the observed domains registered?",
+          "status": "answered",
+          "reason": "A registration date was found for at least one domain.",
+          "evidence_ids": [
+            "ev-006",
+            "ev-011"
+          ]
+        },
+        {
+          "question_id": "connection",
+          "text": "What do the observed connections show?",
+          "status": "answered",
+          "reason": "At least one connection was observed.",
+          "evidence_ids": [
+            "ev-003",
+            "ev-004",
+            "ev-009",
+            "ev-010"
+          ]
+        },
+        {
+          "question_id": "reputation",
+          "text": "What do reputation sources report?",
+          "status": "answered",
+          "reason": "At least one current result was returned.",
+          "evidence_ids": [
+            "ev-007",
+            "ev-012",
+            "ev-013"
+          ]
+        },
+        {
+          "question_id": "rules",
+          "text": "Which rule conditions match?",
+          "status": "answered",
+          "reason": "Every rule with evidence was evaluated.",
+          "evidence_ids": []
+        },
+        {
+          "question_id": "corroboration",
+          "text": "Are detections corroborated or conflicting?",
+          "status": "answered",
+          "reason": "Independent sources agree.",
+          "evidence_ids": [
+            "ev-012",
+            "ev-013"
+          ]
+        },
+        {
+          "question_id": "gaps",
+          "text": "Which checks remain unavailable?",
+          "status": "answered",
+          "reason": "None.",
+          "evidence_ids": []
+        }
+      ],
+      "targets": [
+        {
+          "target_id": "tgt-001",
+          "scope": "url",
+          "masked": "https://bit.ly/confirmed",
+          "host": "bit.ly",
+          "registrable_domain": "bit.ly"
+        },
+        {
+          "target_id": "tgt-002",
+          "scope": "host",
+          "masked": "bit.ly",
+          "host": "bit.ly",
+          "registrable_domain": "bit.ly"
+        },
+        {
+          "target_id": "tgt-003",
+          "scope": "domain",
+          "masked": "bit.ly",
+          "host": "bit.ly",
+          "registrable_domain": "bit.ly"
+        },
+        {
+          "target_id": "tgt-004",
+          "scope": "url",
+          "masked": "https://www.example.net/claim",
+          "host": "www.example.net",
+          "registrable_domain": "example.net"
+        },
+        {
+          "target_id": "tgt-005",
+          "scope": "host",
+          "masked": "www.example.net",
+          "host": "www.example.net",
+          "registrable_domain": "example.net"
+        },
+        {
+          "target_id": "tgt-006",
+          "scope": "domain",
+          "masked": "example.net",
+          "host": "example.net",
+          "registrable_domain": "example.net"
+        }
+      ],
+      "actions": [
+        {
+          "action_id": "act-001",
+          "investigation_id": "inv-example-005",
+          "check": "local_inspection",
+          "target_id": "tgt-001",
+          "provider_id": null,
+          "trigger_evidence_ids": [],
+          "purpose": "Inspect the address before any outside contact",
+          "attempt": 1,
+          "status": "completed",
+          "started_at": "2026-12-26T12:00:00Z",
+          "ended_at": "2026-12-26T12:00:00Z",
+          "result_ids": [
+            "ev-001"
+          ],
+          "outcome": "The address was inspected."
+        },
+        {
+          "action_id": "act-002",
+          "investigation_id": "inv-example-005",
+          "check": "dns_resolution",
+          "target_id": "tgt-002",
+          "provider_id": "fixture-dns",
+          "trigger_evidence_ids": [
+            "ev-001"
+          ],
+          "purpose": "Check that the host exists and is public",
+          "attempt": 1,
+          "status": "completed",
+          "started_at": "2026-12-26T12:00:00Z",
+          "ended_at": "2026-12-26T12:00:00Z",
+          "result_ids": [
+            "ev-002"
+          ],
+          "outcome": "The host name resolves."
+        },
+        {
+          "action_id": "act-003",
+          "investigation_id": "inv-example-005",
+          "check": "destination_contact",
+          "target_id": "tgt-001",
+          "provider_id": "destination-site",
+          "trigger_evidence_ids": [
+            "ev-001"
+          ],
+          "purpose": "Find the destination hidden by a link shortener (R-07)",
+          "attempt": 1,
+          "status": "completed",
+          "started_at": "2026-12-26T12:00:00Z",
+          "ended_at": "2026-12-26T12:00:00Z",
+          "result_ids": [
+            "ev-003",
+            "ev-004"
+          ],
+          "outcome": "HTTP 302 redirects to another address."
+        },
+        {
+          "action_id": "act-004",
+          "investigation_id": "inv-example-005",
+          "check": "local_inspection",
+          "target_id": "tgt-004",
+          "provider_id": null,
+          "trigger_evidence_ids": [
+            "ev-004"
+          ],
+          "purpose": "Inspect the address before any outside contact",
+          "attempt": 1,
+          "status": "completed",
+          "started_at": "2026-12-26T12:00:00Z",
+          "ended_at": "2026-12-26T12:00:00Z",
+          "result_ids": [
+            "ev-005"
+          ],
+          "outcome": "The address was inspected."
+        },
+        {
+          "action_id": "act-005",
+          "investigation_id": "inv-example-005",
+          "check": "registration",
+          "target_id": "tgt-003",
+          "provider_id": "fixture-registration",
+          "trigger_evidence_ids": [
+            "ev-001"
+          ],
+          "purpose": "Find the age of the domain (R-08, R-09)",
+          "attempt": 1,
+          "status": "completed",
+          "started_at": "2026-12-26T12:00:00Z",
+          "ended_at": "2026-12-26T12:00:00Z",
+          "result_ids": [
+            "ev-006"
+          ],
+          "outcome": "A registration date was found."
+        },
+        {
+          "action_id": "act-006",
+          "investigation_id": "inv-example-005",
+          "check": "reputation",
+          "target_id": "tgt-001",
+          "provider_id": "fixture-reputation-a",
+          "trigger_evidence_ids": [
+            "ev-001"
+          ],
+          "purpose": "Check for existing reports about this address",
+          "attempt": 1,
+          "status": "completed",
+          "started_at": "2026-12-26T12:00:00Z",
+          "ended_at": "2026-12-26T12:00:00Z",
+          "result_ids": [
+            "ev-007"
+          ],
+          "outcome": "The source has no known match for this exact address."
+        },
+        {
+          "action_id": "act-007",
+          "investigation_id": "inv-example-005",
+          "check": "dns_resolution",
+          "target_id": "tgt-005",
+          "provider_id": "fixture-dns",
+          "trigger_evidence_ids": [
+            "ev-005"
+          ],
+          "purpose": "Check that the host exists and is public",
+          "attempt": 1,
+          "status": "completed",
+          "started_at": "2026-12-26T12:00:00Z",
+          "ended_at": "2026-12-26T12:00:00Z",
+          "result_ids": [
+            "ev-008"
+          ],
+          "outcome": "The host name resolves."
+        },
+        {
+          "action_id": "act-008",
+          "investigation_id": "inv-example-005",
+          "check": "destination_contact",
+          "target_id": "tgt-004",
+          "provider_id": "destination-site",
+          "trigger_evidence_ids": [
+            "ev-005"
+          ],
+          "purpose": "Confirm where the link ends",
+          "attempt": 1,
+          "status": "completed",
+          "started_at": "2026-12-26T12:00:00Z",
+          "ended_at": "2026-12-26T12:00:00Z",
+          "result_ids": [
+            "ev-009",
+            "ev-010"
+          ],
+          "outcome": "The site answered with HTTP 200."
+        },
+        {
+          "action_id": "act-009",
+          "investigation_id": "inv-example-005",
+          "check": "registration",
+          "target_id": "tgt-006",
+          "provider_id": "fixture-registration",
+          "trigger_evidence_ids": [
+            "ev-005"
+          ],
+          "purpose": "Find the age of the domain (R-08, R-09)",
+          "attempt": 1,
+          "status": "completed",
+          "started_at": "2026-12-26T12:00:00Z",
+          "ended_at": "2026-12-26T12:00:00Z",
+          "result_ids": [
+            "ev-011"
+          ],
+          "outcome": "A registration date was found."
+        },
+        {
+          "action_id": "act-010",
+          "investigation_id": "inv-example-005",
+          "check": "reputation",
+          "target_id": "tgt-004",
+          "provider_id": "fixture-reputation-a",
+          "trigger_evidence_ids": [
+            "ev-005"
+          ],
+          "purpose": "Check for existing reports about this address",
+          "attempt": 1,
+          "status": "completed",
+          "started_at": "2026-12-26T12:00:00Z",
+          "ended_at": "2026-12-26T12:00:00Z",
+          "result_ids": [
+            "ev-012"
+          ],
+          "outcome": "The source lists this exact address as harmful."
+        },
+        {
+          "action_id": "act-011",
+          "investigation_id": "inv-example-005",
+          "check": "reputation",
+          "target_id": "tgt-004",
+          "provider_id": "fixture-reputation-b",
+          "trigger_evidence_ids": [
+            "ev-012"
+          ],
+          "purpose": "Seek independent confirmation of a detection",
+          "attempt": 1,
+          "status": "completed",
+          "started_at": "2026-12-26T12:00:00Z",
+          "ended_at": "2026-12-26T12:00:00Z",
+          "result_ids": [
+            "ev-013"
+          ],
+          "outcome": "The source lists this exact address as harmful."
+        }
+      ],
+      "evidence": [
+        {
+          "evidence_id": "ev-001",
+          "action_id": "act-001",
+          "investigation_id": "inv-example-005",
+          "target_id": "tgt-001",
+          "scope": "url",
+          "check": "local_inspection",
+          "source": "local",
+          "independence_group": null,
+          "observed_at": "2026-12-26T12:00:00Z",
+          "status": "completed",
+          "value": {
+            "kind": "url_features",
+            "scheme": "https",
+            "host": "bit.ly",
+            "unicode_host": "bit.ly",
+            "is_ip": false,
+            "registrable_domain": "bit.ly",
+            "suffix": "ly",
+            "suffix_data_available": true,
+            "length": 24,
+            "subdomain_labels": 0,
+            "host_digits": 0,
+            "host_hyphens": 0,
+            "has_query": false,
+            "nested_urls": [],
+            "brand_hits": [],
+            "lookalikes": []
+          },
+          "reason_code": null,
+          "reason": "The address was inspected.",
+          "simulated": false,
+          "rule_contributions": {
+            "R-07": 10
+          }
+        },
+        {
+          "evidence_id": "ev-002",
+          "action_id": "act-002",
+          "investigation_id": "inv-example-005",
+          "target_id": "tgt-002",
+          "scope": "host",
+          "check": "dns_resolution",
+          "source": "fixture-dns",
+          "independence_group": null,
+          "observed_at": "2026-12-26T12:00:00Z",
+          "status": "completed",
+          "value": {
+            "kind": "dns",
+            "addresses": [
+              "93.184.215.14"
+            ]
+          },
+          "reason_code": null,
+          "reason": "The host name resolves.",
+          "simulated": true,
+          "rule_contributions": {}
+        },
+        {
+          "evidence_id": "ev-003",
+          "action_id": "act-003",
+          "investigation_id": "inv-example-005",
+          "target_id": "tgt-001",
+          "scope": "url",
+          "check": "destination_contact",
+          "source": "destination-site",
+          "independence_group": null,
+          "observed_at": "2026-12-26T12:00:00Z",
+          "status": "completed",
+          "value": {
+            "kind": "certificate",
+            "valid": true,
+            "failure": null
+          },
+          "reason_code": null,
+          "reason": "The certificate is valid. This does not show who runs the site.",
+          "simulated": true,
+          "rule_contributions": {}
+        },
+        {
+          "evidence_id": "ev-004",
+          "action_id": "act-003",
+          "investigation_id": "inv-example-005",
+          "target_id": "tgt-001",
+          "scope": "url",
+          "check": "destination_contact",
+          "source": "destination-site",
+          "independence_group": null,
+          "observed_at": "2026-12-26T12:00:00Z",
+          "status": "completed",
+          "value": {
+            "kind": "http_response",
+            "status_code": 302,
+            "is_redirect": true,
+            "location_target_id": "tgt-004",
+            "security_headers": []
+          },
+          "reason_code": null,
+          "reason": "HTTP 302 redirects to another address.",
+          "simulated": true,
+          "rule_contributions": {}
+        },
+        {
+          "evidence_id": "ev-005",
+          "action_id": "act-004",
+          "investigation_id": "inv-example-005",
+          "target_id": "tgt-004",
+          "scope": "url",
+          "check": "local_inspection",
+          "source": "local",
+          "independence_group": null,
+          "observed_at": "2026-12-26T12:00:00Z",
+          "status": "completed",
+          "value": {
+            "kind": "url_features",
+            "scheme": "https",
+            "host": "www.example.net",
+            "unicode_host": "www.example.net",
+            "is_ip": false,
+            "registrable_domain": "example.net",
+            "suffix": "net",
+            "suffix_data_available": true,
+            "length": 29,
+            "subdomain_labels": 1,
+            "host_digits": 0,
+            "host_hyphens": 0,
+            "has_query": false,
+            "nested_urls": [],
+            "brand_hits": [],
+            "lookalikes": []
+          },
+          "reason_code": null,
+          "reason": "The address was inspected.",
+          "simulated": false,
+          "rule_contributions": {}
+        },
+        {
+          "evidence_id": "ev-006",
+          "action_id": "act-005",
+          "investigation_id": "inv-example-005",
+          "target_id": "tgt-003",
+          "scope": "domain",
+          "check": "registration",
+          "source": "fixture-registration",
+          "independence_group": null,
+          "observed_at": "2026-12-26T12:00:00Z",
+          "status": "completed",
+          "value": {
+            "kind": "registration",
+            "registered_at": "2013-04-18T12:00:00Z",
+            "registrar": "Example Registrar"
+          },
+          "reason_code": null,
+          "reason": "A registration date was found.",
+          "simulated": true,
+          "rule_contributions": {}
+        },
+        {
+          "evidence_id": "ev-007",
+          "action_id": "act-006",
+          "investigation_id": "inv-example-005",
+          "target_id": "tgt-001",
+          "scope": "url",
+          "check": "reputation",
+          "source": "fixture-reputation-a",
+          "independence_group": "feed-1",
+          "observed_at": "2026-12-26T12:00:00Z",
+          "status": "completed",
+          "value": {
+            "kind": "reputation",
+            "result": "no_match",
+            "category": null
+          },
+          "reason_code": null,
+          "reason": "The source has no known match for this exact address.",
+          "simulated": true,
+          "rule_contributions": {}
+        },
+        {
+          "evidence_id": "ev-008",
+          "action_id": "act-007",
+          "investigation_id": "inv-example-005",
+          "target_id": "tgt-005",
+          "scope": "host",
+          "check": "dns_resolution",
+          "source": "fixture-dns",
+          "independence_group": null,
+          "observed_at": "2026-12-26T12:00:00Z",
+          "status": "completed",
+          "value": {
+            "kind": "dns",
+            "addresses": [
+              "93.184.215.14"
+            ]
+          },
+          "reason_code": null,
+          "reason": "The host name resolves.",
+          "simulated": true,
+          "rule_contributions": {}
+        },
+        {
+          "evidence_id": "ev-009",
+          "action_id": "act-008",
+          "investigation_id": "inv-example-005",
+          "target_id": "tgt-004",
+          "scope": "url",
+          "check": "destination_contact",
+          "source": "destination-site",
+          "independence_group": null,
+          "observed_at": "2026-12-26T12:00:00Z",
+          "status": "completed",
+          "value": {
+            "kind": "certificate",
+            "valid": true,
+            "failure": null
+          },
+          "reason_code": null,
+          "reason": "The certificate is valid. This does not show who runs the site.",
+          "simulated": true,
+          "rule_contributions": {}
+        },
+        {
+          "evidence_id": "ev-010",
+          "action_id": "act-008",
+          "investigation_id": "inv-example-005",
+          "target_id": "tgt-004",
+          "scope": "url",
+          "check": "destination_contact",
+          "source": "destination-site",
+          "independence_group": null,
+          "observed_at": "2026-12-26T12:00:00Z",
+          "status": "completed",
+          "value": {
+            "kind": "http_response",
+            "status_code": 200,
+            "is_redirect": false,
+            "location_target_id": null,
+            "security_headers": []
+          },
+          "reason_code": null,
+          "reason": "The site answered with HTTP 200.",
+          "simulated": true,
+          "rule_contributions": {}
+        },
+        {
+          "evidence_id": "ev-011",
+          "action_id": "act-009",
+          "investigation_id": "inv-example-005",
+          "target_id": "tgt-006",
+          "scope": "domain",
+          "check": "registration",
+          "source": "fixture-registration",
+          "independence_group": null,
+          "observed_at": "2026-12-26T12:00:00Z",
+          "status": "completed",
+          "value": {
+            "kind": "registration",
+            "registered_at": "2026-12-16T12:00:00Z",
+            "registrar": "Example Registrar"
+          },
+          "reason_code": null,
+          "reason": "A registration date was found.",
+          "simulated": true,
+          "rule_contributions": {
+            "R-08": 15
+          }
+        },
+        {
+          "evidence_id": "ev-012",
+          "action_id": "act-010",
+          "investigation_id": "inv-example-005",
+          "target_id": "tgt-004",
+          "scope": "url",
+          "check": "reputation",
+          "source": "fixture-reputation-a",
+          "independence_group": "feed-1",
+          "observed_at": "2026-12-26T12:00:00Z",
+          "status": "completed",
+          "value": {
+            "kind": "reputation",
+            "result": "detection",
+            "category": "phishing"
+          },
+          "reason_code": null,
+          "reason": "The source lists this exact address as harmful.",
+          "simulated": true,
+          "rule_contributions": {
+            "R-14": 25
+          }
+        },
+        {
+          "evidence_id": "ev-013",
+          "action_id": "act-011",
+          "investigation_id": "inv-example-005",
+          "target_id": "tgt-004",
+          "scope": "url",
+          "check": "reputation",
+          "source": "fixture-reputation-b",
+          "independence_group": "feed-2",
+          "observed_at": "2026-12-26T12:00:00Z",
+          "status": "completed",
+          "value": {
+            "kind": "reputation",
+            "result": "detection",
+            "category": "phishing"
+          },
+          "reason_code": null,
+          "reason": "The source lists this exact address as harmful.",
+          "simulated": true,
+          "rule_contributions": {
+            "R-14": 25
+          }
+        }
+      ],
+      "consents": [
+        {
+          "disclosure_id": "dsc-27d73d2ef7b8ca942b92",
+          "disclosure_version": "D1",
+          "provider_id": "fixture-dns",
+          "target_scope": "bit.ly",
+          "data_scope": "hostname",
+          "fields": [
+            "host name"
+          ],
+          "decision": "allow",
+          "decided_at": "2026-12-26T12:00:00Z"
+        },
+        {
+          "disclosure_id": "dsc-dd33b5989328b49b7e19",
+          "disclosure_version": "D1",
+          "provider_id": "destination-site",
+          "target_scope": "bit.ly",
+          "data_scope": "exact_url",
+          "fields": [
+            "full address",
+            "server network address",
+            "time of request"
+          ],
+          "decision": "allow",
+          "decided_at": "2026-12-26T12:00:00Z"
+        },
+        {
+          "disclosure_id": "dsc-f66dc1f9ac965767b25b",
+          "disclosure_version": "D1",
+          "provider_id": "fixture-registration",
+          "target_scope": "bit.ly",
+          "data_scope": "registrable_domain",
+          "fields": [
+            "registrable domain"
+          ],
+          "decision": "allow",
+          "decided_at": "2026-12-26T12:00:00Z"
+        },
+        {
+          "disclosure_id": "dsc-7c6ae0bb04275f84d95e",
+          "disclosure_version": "D1",
+          "provider_id": "fixture-reputation-a",
+          "target_scope": "bit.ly",
+          "data_scope": "exact_url",
+          "fields": [
+            "full address"
+          ],
+          "decision": "allow",
+          "decided_at": "2026-12-26T12:00:00Z"
+        },
+        {
+          "disclosure_id": "dsc-e65cfc2a70fbedb1af28",
+          "disclosure_version": "D1",
+          "provider_id": "fixture-reputation-a-mirror",
+          "target_scope": "bit.ly",
+          "data_scope": "exact_url",
+          "fields": [
+            "full address"
+          ],
+          "decision": "allow",
+          "decided_at": "2026-12-26T12:00:00Z"
+        },
+        {
+          "disclosure_id": "dsc-0762ac4379f994c54c2c",
+          "disclosure_version": "D1",
+          "provider_id": "fixture-reputation-b",
+          "target_scope": "bit.ly",
+          "data_scope": "exact_url",
+          "fields": [
+            "full address"
+          ],
+          "decision": "allow",
+          "decided_at": "2026-12-26T12:00:00Z"
+        },
+        {
+          "disclosure_id": "dsc-9367cf261300250f4e50",
+          "disclosure_version": "D1",
+          "provider_id": "fixture-dns",
+          "target_scope": "example.net",
+          "data_scope": "hostname",
+          "fields": [
+            "host name"
+          ],
+          "decision": "allow",
+          "decided_at": "2026-12-26T12:00:00Z"
+        },
+        {
+          "disclosure_id": "dsc-58dbbca86214a5ad6d31",
+          "disclosure_version": "D1",
+          "provider_id": "destination-site",
+          "target_scope": "example.net",
+          "data_scope": "exact_url",
+          "fields": [
+            "full address",
+            "server network address",
+            "time of request"
+          ],
+          "decision": "allow",
+          "decided_at": "2026-12-26T12:00:00Z"
+        },
+        {
+          "disclosure_id": "dsc-ae796b12d006cb12bbf6",
+          "disclosure_version": "D1",
+          "provider_id": "fixture-registration",
+          "target_scope": "example.net",
+          "data_scope": "registrable_domain",
+          "fields": [
+            "registrable domain"
+          ],
+          "decision": "allow",
+          "decided_at": "2026-12-26T12:00:00Z"
+        },
+        {
+          "disclosure_id": "dsc-7853a3881940828735ca",
+          "disclosure_version": "D1",
+          "provider_id": "fixture-reputation-a",
+          "target_scope": "example.net",
+          "data_scope": "exact_url",
+          "fields": [
+            "full address"
+          ],
+          "decision": "allow",
+          "decided_at": "2026-12-26T12:00:00Z"
+        },
+        {
+          "disclosure_id": "dsc-108b37544dd02249b9a3",
+          "disclosure_version": "D1",
+          "provider_id": "fixture-reputation-a-mirror",
+          "target_scope": "example.net",
+          "data_scope": "exact_url",
+          "fields": [
+            "full address"
+          ],
+          "decision": "allow",
+          "decided_at": "2026-12-26T12:00:00Z"
+        },
+        {
+          "disclosure_id": "dsc-d90ccae7c50bbf9fb15e",
+          "disclosure_version": "D1",
+          "provider_id": "fixture-reputation-b",
+          "target_scope": "example.net",
+          "data_scope": "exact_url",
+          "fields": [
+            "full address"
+          ],
+          "decision": "allow",
+          "decided_at": "2026-12-26T12:00:00Z"
+        }
+      ],
+      "limitations": [
+        "Test data: some evidence in this report is simulated.",
+        "This report cannot certify that a site is safe or who owns it.",
+        "The score is an uncalibrated indicator. It is not a probability.",
+        "Only HTTP redirects are followed. Redirects made by scripts or shown only to some visitors can remain unseen."
+      ],
+      "policy_version": "P1.1",
+      "reference_versions": {
+        "public_suffix_list": "2026-12-23_14-22-00_UTC",
+        "confusables": "17.0.0",
+        "shortening_hosts": "P1.1",
+        "brands": "P1.1",
+        "suffix_watchlist": "P1.1"
+      }
+    }
+  }
+}

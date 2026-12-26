@@ -1,0 +1,45 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/investigations",
+    "body": {
+      "preview_id": "prv-example-002",
+      "candidate_id": "cnd-01",
+      "grants": [
+        {
+          "disclosure_id": "dsc-27d73d2ef7b8ca942b92",
+          "decision": "allow"
+        },
+        {
+          "disclosure_id": "dsc-dd33b5989328b49b7e19",
+          "decision": "allow"
+        },
+        {
+          "disclosure_id": "dsc-f66dc1f9ac965767b25b",
+          "decision": "allow"
+        },
+        {
+          "disclosure_id": "dsc-7c6ae0bb04275f84d95e",
+          "decision": "allow"
+        },
+        {
+          "disclosure_id": "dsc-e65cfc2a70fbedb1af28",
+          "decision": "allow"
+        },
+        {
+          "disclosure_id": "dsc-0762ac4379f994c54c2c",
+          "decision": "allow"
+        }
+      ],
+      "idempotency_key": "example-key-1"
+    }
+  },
+  "response": {
+    "status": 202,
+    "body": {
+      "investigation_id": "inv-example-003",
+      "status": "queued",
+      "status_path": "/api/v1/investigations/inv-example-003"
+    }
+  }
+}

@@ -16,42 +16,67 @@ report based on what it found. The report always shows:
 
 ## Status
 
-Initial project skeleton only. No application code yet. See [Next steps](#next-steps).
+**Phase 1 (v0.1.0): the backend works offline, from input to report.** QR decoding, URL
+parsing, all 15 policy rules, coverage, verdicts, consent and the full API are real. DNS,
+destination contact, registration and reputation are simulated by test fixtures. Live checks
+arrive in Phase 2 and Gemini in Phase 3. The frontend has not been started.
+
+## Run the backend
+
+Needs [uv](https://docs.astral.sh/uv/). From `backend/`:
+
+```bash
+uv sync --python 3.12
+cp .env.example .env
+uv run --env-file .env uvicorn app.main:create_app --factory --reload
+```
+
+Open http://localhost:8000/docs. Call `POST /api/v1/sessions`, then paste the token into
+**Authorize**. The same flow is in [docs/api/demo.http](docs/api/demo.http).
+
+| Task | Command (from `backend/`) |
+|---|---|
+| Tests, fully offline | `uv run pytest` |
+| Lint and format | `uv run ruff check . && uv run ruff format .` |
+| Regenerate the API schema and examples | `uv run python -m scripts.export_contract` |
+| Make demo QR images | `uv run python -m scripts.make_demo_qr` |
+
+### Addresses to try with fixtures on
+
+| Address | Result when everything is allowed |
+|---|---|
+| `https://bit.ly/qr-demo` | Suspicious, 35 points, one unconfirmed detection |
+| `https://bit.ly/confirmed` | High risk, two independent detections |
+| `https://www.example.com/` | No strong warning observed |
+| `https://www.example.com/loop-a` | Inconclusive, the redirects loop |
+| `https://www.example.com/to-private` | Inconclusive, blocked before contact |
+
+Any other address gets local findings only. Fixtures never invent a clean result, and the app
+refuses to start with fixtures when `APP_ENV` is `production` or unset.
 
 ## Repository layout
 
-The architecture calls for two separate repositories. For now both live in this repo as
-top-level folders, so they can be split out later without changes.
-
 ```text
 scantrust-ai/
-├── frontend/               # React + Vite + TypeScript UI (deployed on Vercel)
-│   ├── public/
-│   ├── src/
-│   │   ├── components/     # Reusable UI components (shadcn/ui based)
-│   │   ├── pages/          # Screens: new scan, preview, consent, progress, report
-│   │   ├── services/       # api.ts: real and mock API clients (same methods)
-│   │   ├── hooks/          # useInvestigation.ts: run + status polling
-│   │   └── types/          # TypeScript types matching the backend schemas
-│   ├── .env.example
-│   └── .gitignore
-└── backend/                # Python FastAPI app on AWS Lambda (container image)
-    ├── api/                # FastAPI routes + Mangum handler
-    ├── qr_engine/          # OpenCV QR decoding and payload classification
-    ├── security/           # Trusted tools: inspect_url, analyze_domain,
-    │                       #   check_redirects, check_reputation, detect_phishing
-    ├── agent/              # Gemini (google-genai) investigator + tool registry
-    ├── risk_engine/        # Deterministic FRD Policy P1.1 scoring and coverage
-    ├── db/                 # Supabase schema, repositories, cleanup
-    ├── models/             # Shared Pydantic contracts: Preview, Consent,
-    │                       #   Evidence, Action, Report
-    ├── tests/              # pytest
-    ├── .env.example
-    └── .gitignore
+├── .github/workflows/      # Offline backend CI
+├── docs/api/               # Generated OpenAPI schema, example responses, demo.http
+├── frontend/               # Placeholder until the portal work starts
+└── backend/
+    ├── app/
+    │   ├── main.py         # create_app()
+    │   ├── worker.py       # Resume one investigation by ID
+    │   ├── api/            # Routes
+    │   ├── contracts/      # Shared Pydantic types. records.py is private
+    │   ├── services/       # Sessions, state machine, consent, dispatch
+    │   ├── storage/        # Repository interface, in-memory version, expiry
+    │   ├── security/       # Masking and public-address rules
+    │   ├── tools/          # QR, URLs, the check interface, simulated checks
+    │   ├── agent/          # Check catalogue, validator, planner, orchestrator
+    │   ├── engine/         # Rules, score, coverage, verdict, report
+    │   └── policy/         # P1.1.json and pinned reference data
+    ├── scripts/            # Contract export, demo QR images
+    └── tests/              # unit, contract, integration, acceptance
 ```
-
-`.gitkeep` files only make Git track the empty folders. Delete each one once the folder
-holds real files.
 
 ## Tech stack
 
@@ -68,31 +93,32 @@ LangChain/LangGraph, multiple agents, and permanent scan history.
 
 ## How it works
 
-1. **Preview.** The backend decodes the QR locally, then shows a masked, non-clickable
-   preview. Nothing external is contacted, and the image is discarded.
-2. **Consent.** You approve each check on its own: destination contact, DNS, RDAP,
-   reputation providers, and sharing evidence with Gemini. Everything is off by default,
-   and the backend enforces your choices.
-3. **Create.** The backend creates an investigation record in `READY` state.
-4. **Run.** Baseline checks run first. Gemini can then request follow-up tools, but only
-   approved ones. Python checks every request against consent, target scope, quotas and
-   deadlines: at most 8 tool calls, 10 s per check, 90 s in total.
-5. **Report.** Python computes the score, verdict and coverage. Gemini can explain the
-   evidence but cannot change the verdict.
-6. **Expiry.** Data belongs to your session only. It expires after 30 minutes of
-   inactivity, and clearing the session deletes it.
+1. **Preview.** The backend decodes the QR locally and shows a masked, inert preview.
+   Nothing external is contacted and the image is discarded.
+2. **Consent.** Each recipient is approved separately, per site. Everything is off by default.
+3. **Investigate.** Baseline checks run first. The planner looks at every result before it
+   chooses the next check. If a redirect leads to a new site, the scan pauses and asks.
+   The limits are 10 redirects, 10 s per check and 90 s in total.
+4. **Report.** Fixed rules compute the score, coverage and verdict.
+5. **Expiry.** A new scan, an explicit clear or 30 idle minutes deletes the data.
 
 ### API (`/api/v1`)
 
 | Method | Endpoint | Purpose |
 |--------|----------|---------|
-| GET    | `/health` | Operational status |
-| POST   | `/session` | Check the demo access code and start a session |
-| POST   | `/preview` | Decode and validate input (no external checks) |
-| POST   | `/investigations` | Create an investigation from target + consent |
-| POST   | `/investigations/{id}/run` | Claim once and run the bounded investigation |
-| GET    | `/investigations/{id}` | Read status, action trace and report |
-| DELETE | `/session` | End the session and delete its data |
+| GET    | `/health` | Capability states |
+| POST   | `/sessions` | Start an anonymous session |
+| DELETE | `/sessions/current` | End the session and delete its data |
+| POST   | `/preview/image` | Decode one QR image |
+| POST   | `/preview/url` | Validate one pasted address |
+| POST   | `/investigations` | Start a scan (202) |
+| GET    | `/investigations/{id}` | Status, timeline, pending permission request |
+| POST   | `/investigations/{id}/consent` | Answer a permission request and resume |
+| GET    | `/investigations/{id}/report` | Final report, or 409 while unfinished |
+| POST   | `/investigations/{id}/cancel` | Stop and keep finished checks |
+| DELETE | `/investigations/{id}` | Delete the scan and its preview |
+
+`POST /uploads` for hosted images arrives in Phase 2.
 
 ## Security principles
 
@@ -107,11 +133,11 @@ LangChain/LangGraph, multiple agents, and permanent scan history.
 
 ## Team
 
-| Person | Area | Owns |
-|--------|------|------|
-| 1 | Frontend + Vercel | `frontend/` |
-| 2 | Backend, security tools, Supabase | `api/`, `qr_engine/`, `security/`, `db/`, `models/` (with Person 3) |
-| 3 | Gemini agent, risk policy, AWS Lambda | `agent/`, `risk_engine/`, Docker/deployment |
+| Person | Phase 1 | Phase 2 | Phase 3 |
+|--------|---------|---------|---------|
+| A | Offline backend and contracts | React app | Uploads, progress, cancellation |
+| B | Research: providers, outbound controls | Live checks, storage, worker | Consent dialog, report, cleanup |
+| C | Research: Gemini permissions, fallback | Action examples, failure tests | Gemini and release infrastructure |
 
 ## Environment
 
@@ -124,13 +150,9 @@ cp backend/.env.example  backend/.env
 
 ## Next steps
 
-1. Agree on and write the shared Pydantic models (`backend/models/`).
-2. Scaffold the Vite + React app and the FastAPI app, then add `/api/v1/health`.
-3. Confirm the frontend can reach the backend.
-4. Build the first end-to-end slice: QR upload → decode → inert preview → consent →
-   baseline checks → one Gemini tool call → Python risk report → report screen.
-5. Get the FRD Draft 1.1 / Policy P1.1 document before writing any scoring rules.
-   Rule weights must not be guessed.
+Phase 2 replaces the simulated checks with real ones behind `CheckTool`
+(`backend/app/tools/base.py`), and the in-memory store with PostgreSQL behind `Repository`
+(`backend/app/storage/repository.py`).
 
 ## License
 
