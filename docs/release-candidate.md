@@ -1,11 +1,19 @@
 # Release candidate 1.0.0-rc.1
 
-**Ready for the review by A, B and C.** The code of Phase 3 is complete and tested on one machine.
-Nothing has been published, deployed or tagged, no live provider and no real model has been asked,
-and nobody has reviewed it yet.
+**Not ready for the review yet: three [known problems](#known-problems) come first.** The code of
+Phase 3 is complete and tested on one machine. Nothing has been published, deployed or tagged, no
+live provider and no real model has been asked, and nobody has reviewed it yet.
 
 The candidate is the commit that contains this page. Any later change to code, schema or settings
 makes a new candidate.
+
+## Known problems
+
+| Problem | Effect |
+|---|---|
+| A model that does not answer can use up the last 10 seconds of a scan | Follow-up checks are then missing, and **the verdict can be milder than without the model**. Seen with simulated checks when a permission request was answered 70 to 78 seconds after the start. Gemini is off by default |
+| A file of 3 KB full of drawn corners keeps the image reader busy for up to 10 seconds | Anyone can send such files ([0008](decisions/0008-qr-decoder.md)) |
+| If the worker cannot be called, no alarm names the cause | Only `scans-late` reports it, from five late scans within an hour |
 
 ## What to review
 
