@@ -1,0 +1,41 @@
+[project]
+name = "qrshield-backend"
+version = "0.1.0"
+description = "QRShield investigation API (FRD Draft 1.1, Policy P1.1)"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.115",
+  "idna>=3.7",
+  "numpy>=2.0",
+  "opencv-python-headless>=4.11",
+  "pillow>=11.0",
+  "pydantic>=2.10",
+  "python-multipart>=0.0.18",
+  "tldextract>=5.1",
+  "uvicorn>=0.32",
+]
+
+[dependency-groups]
+dev = ["httpx2>=2.0", "pytest>=8.3", "ruff>=0.8"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q --import-mode=importlib"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "SIM"]
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S105"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Security"]
