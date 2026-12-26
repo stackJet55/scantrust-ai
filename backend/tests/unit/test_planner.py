@@ -119,16 +119,19 @@ def test_deadline_discards_late_results(make_record, registry, references, clock
     assert not any(t.masked.startswith("https://www.example.org") for t in record.targets)
 
 
-def test_planner_failure_still_produces_a_report(make_record, registry, references, clock):
-    from app.agent.fallback import propose
+def test_planner_failure_still_produces_a_report(
+    make_record, registry, references, clock, monkeypatch
+):
+    from app.agent.fallback import plan
 
     def broken(record, tools, now):
         if record.evidence:
             raise RuntimeError("planner bug")
-        return propose(record, tools, now)
+        return plan(record, tools, now)
 
+    monkeypatch.setattr("app.agent.orchestrator.plan", broken)
     record = make_record("https://www.example.com/")
-    run(record, registry, references, clock, planner=broken)
+    run(record, registry, references, clock)
     assert record.stop_reason == StopReason.COORDINATION_FAILURE
     assert record.report.verdict.verdict == "Inconclusive"
     assert {m.check for m in record.report.missing_checks} == {
@@ -192,3 +195,108 @@ def test_without_providers_every_external_check_is_missing(make_record, referenc
     assert {m.check for m in record.report.missing_checks} == set(CheckType) - {
         CheckType.LOCAL_INSPECTION
     }
+
+
+def trail(record):
+    return [(a.check, a.target_id, a.provider_id) for a in record.actions]
+
+
+def test_essential_checks_run_first(make_record, registry, references, clock):
+    """AG-01. The destination, then its reputation, then confirmation, then everything else."""
+    record = run(make_record("https://www.example.org/conflict"), registry, references, clock)
+    checks = [a.check.value for a in record.actions]
+    assert checks == [
+        "local_inspection", "dns_resolution", "destination_contact", "reputation", "reputation",
+        "registration",
+    ]  # fmt: skip
+    assert record.actions[4].purpose == "Seek independent confirmation of a detection"
+
+
+def test_open_questions_shrink_as_answers_arrive(make_record, registry, references, clock):
+    record, seen = make_record("https://www.example.org/conflict"), []
+
+    def watch(context):
+        seen.append(context.open_questions)
+        return []
+
+    run(record, registry, references, clock, proposer=watch)
+    assert seen == [("corroboration", "registration"), ("registration",)]
+
+
+def test_a_proposer_can_reorder_follow_ups_only(make_record, registry, references, clock):
+    def registration_first(context):
+        picks = [p for p in context.menu if p.check == CheckType.REGISTRATION]
+        return [
+            Proposal(p.check, p.target_id, p.provider_id, p.trigger_evidence_ids, "Chosen first")
+            for p in picks
+        ]
+
+    url = "https://www.example.org/conflict"
+    plain = run(make_record(url), registry, references, clock)
+    record = run(make_record(url), registry, references, clock, proposer=registration_first)
+    assert set(trail(record)) == set(trail(plain))
+    assert trail(record)[:4] == trail(plain)[:4]
+    assert record.actions[4].purpose == "Chosen first"
+    assert record.report.verdict == plain.report.verdict and record.report.score.raw == 25
+
+
+def answers_with(*proposals):
+    return lambda context: list(proposals)
+
+
+def crash(context):
+    raise RuntimeError("private text")
+
+
+@pytest.mark.parametrize(
+    "proposer",
+    [
+        answers_with(),  # "stop now"
+        answers_with(Proposal(CheckType.REPUTATION, "tgt-999", "fixture-dns", ("ev-001",), "x")),
+        answers_with(Proposal("run_code", "tgt-001", "fixture-dns", ("ev-001",), "x")),
+        answers_with(
+            Proposal(CheckType.REPUTATION, "tgt-001", "fixture-reputation-a-mirror", ("ev-001",),
+                     "valid, but not on the menu")
+        ),
+        crash,
+    ],
+)  # fmt: skip
+def test_a_bad_proposer_changes_nothing(make_record, registry, references, clock, proposer, caplog):
+    url = "https://www.example.org/conflict"
+    plain = run(make_record(url), registry, references, clock)
+    record = run(make_record(url), registry, references, clock, proposer=proposer)
+    assert trail(record) == trail(plain)
+    assert "private text" not in caplog.text
+
+
+def test_the_proposer_sees_no_addresses(make_record, registry, references, clock):
+    seen = []
+
+    def watch(context):
+        seen.append(repr(context))
+        return []
+
+    record = make_record("https://www.example.org/conflict?token=opensesame")
+    run(record, registry, references, clock, proposer=watch)
+    record = make_record("https://www.example.org/conflict")
+    run(record, registry, references, clock, proposer=watch)
+    assert seen
+    for text in ("example", "opensesame", "http", "93.184"):
+        assert text not in "".join(seen)
+
+
+def test_only_permitted_checks_are_offered_to_the_proposer(
+    make_record, registry, references, clock
+):
+    record, seen = make_record("https://www.example.org/conflict"), []
+    for consent in record.consents:
+        if consent.provider_id == "fixture-registration":
+            consent.decision = "deny"
+
+    def watch(context):
+        seen.extend(p.check for p in context.menu)
+        return []
+
+    run(record, registry, references, clock, proposer=watch)
+    assert set(seen) == {CheckType.REPUTATION}
+    assert by_check(record, CheckType.REGISTRATION)[0].status == CheckStatus.DECLINED

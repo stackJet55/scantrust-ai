@@ -4,8 +4,9 @@ import logging
 from collections.abc import Callable
 from datetime import datetime
 
-from app.agent.fallback import propose
-from app.agent.validator import Proposal, Skip, validate
+from app.agent.context import Proposer, planning_context
+from app.agent.fallback import plan
+from app.agent.validator import Proposal, ProposalRejected, Skip, validate
 from app.contracts.actions import (
     Action,
     CheckStatus,
@@ -29,7 +30,6 @@ from app.tools.urls import inspect_url, parse_url
 
 log = logging.getLogger(__name__)
 
-Planner = Callable[[InvestigationRecord, ToolRegistry, datetime], list[Proposal]]
 LOCAL_SOURCE = "local"
 
 
@@ -42,13 +42,13 @@ class Orchestrator:
         references: References,
         clock: Callable[[], datetime],
         save: Callable[[InvestigationRecord], None],
-        planner: Planner = propose,
+        proposer: Proposer | None = None,
     ) -> None:
         self._registry = registry
         self._references = references
         self._clock = clock
         self._save = save
-        self._planner = planner
+        self._proposer = proposer
 
     def run(self, record: InvestigationRecord) -> None:
         """Continue until the investigation finishes or needs a new permission."""
@@ -61,7 +61,8 @@ class Orchestrator:
             log.error(
                 "coordination_failure id=%s error=%s", record.investigation_id, type(error).__name__
             )
-            stop = StopReason.COORDINATION_FAILURE
+            late = self._clock() >= record.deadline_at
+            stop = StopReason.DEADLINE if late else StopReason.COORDINATION_FAILURE
         if stop is not None:
             finalize(record, self._clock(), stop)
             self._save(record)
@@ -71,20 +72,61 @@ class Orchestrator:
             now = self._clock()
             if now >= record.deadline_at:
                 return StopReason.DEADLINE
-            proposals = self._planner(record, self._registry, now)
-            if not proposals:
+            current = plan(record, self._registry, now)
+            remaining = current.essential + current.follow_ups
+            if not remaining:
                 return self._why_finished(record, now)
-            for proposal in proposals:
+            for proposal in remaining:
                 validate(proposal, record, self._registry)
-            for proposal in proposals:
-                tool = self._tool(proposal)
-                decision = self._decision(record, proposal, tool)
-                if decision is not None:
-                    self._perform(record, proposal, tool, decision)
-                    break
-            else:
-                self._pause(record, proposals, now)
+            # Everything already permitted runs before the user is asked for more.
+            chosen = self._first_decided(record, current.essential)
+            if chosen is None:
+                preferred = self._ask_proposer(record, remaining, current.follow_ups)
+                chosen = self._first_decided(record, preferred + current.follow_ups)
+            if chosen is None:
+                self._pause(record, remaining, now)
                 return None
+            proposal, decision = chosen
+            self._perform(record, proposal, self._tool(proposal), decision)
+
+    def _first_decided(
+        self, record: InvestigationRecord, proposals: list[Proposal]
+    ) -> tuple[Proposal, Decision] | None:
+        for proposal in proposals:
+            decision = self._decision(record, proposal, self._tool(proposal))
+            if decision is not None:
+                return proposal, decision
+        return None
+
+    def _ask_proposer(
+        self, record: InvestigationRecord, remaining: list[Proposal], follow_ups: list[Proposal]
+    ) -> list[Proposal]:
+        """Let the proposer pick among permitted follow-ups. Anything else it says is dropped."""
+        menu = {
+            (p.check, p.target_id, p.provider_id): p
+            for p in follow_ups
+            if p.skip is None and self._decision(record, p, self._tool(p)) == Decision.ALLOW
+        }
+        if self._proposer is None or not menu:
+            return []
+        try:
+            answers = self._proposer(planning_context(record, remaining, list(menu.values())))
+        except Exception as error:
+            log.warning(
+                "proposer_failed id=%s error=%s", record.investigation_id, type(error).__name__
+            )
+            self._proposer = None  # the fixed order serves the rest of this scan
+            return []
+        accepted = []
+        for answer in answers:
+            try:
+                validate(answer, record, self._registry)
+            except ProposalRejected as error:
+                log.warning("proposal_rejected id=%s reason=%s", record.investigation_id, error)
+                continue
+            if answer.skip is None and (answer.check, answer.target_id, answer.provider_id) in menu:
+                accepted.append(answer)
+        return accepted
 
     def _why_finished(self, record: InvestigationRecord, now: datetime) -> StopReason:
         chain = build_chain(record.evidence, record.selected_target_id, record.policy)

@@ -49,7 +49,7 @@
             "satisfied": true,
             "reason": "A current result exists for the exact final address.",
             "evidence_ids": [
-              "ev-006"
+              "ev-005"
             ]
           }
         ]
@@ -271,7 +271,7 @@
                 "fixture-registration"
               ],
               "evidence_ids": [
-                "ev-005"
+                "ev-006"
               ]
             }
           ]
@@ -295,7 +295,7 @@
                 "fixture-registration"
               ],
               "evidence_ids": [
-                "ev-005"
+                "ev-006"
               ]
             }
           ]
@@ -415,7 +415,7 @@
                 "fixture-reputation-a"
               ],
               "evidence_ids": [
-                "ev-006"
+                "ev-005"
               ]
             }
           ]
@@ -474,7 +474,7 @@
           "status": "answered",
           "reason": "A registration date was found for at least one domain.",
           "evidence_ids": [
-            "ev-005"
+            "ev-006"
           ]
         },
         {
@@ -493,7 +493,7 @@
           "status": "answered",
           "reason": "At least one current result was returned.",
           "evidence_ids": [
-            "ev-006"
+            "ev-005"
           ]
         },
         {
@@ -601,25 +601,6 @@
         {
           "action_id": "act-004",
           "investigation_id": "inv-example-007",
-          "check": "registration",
-          "target_id": "tgt-003",
-          "provider_id": "fixture-registration",
-          "trigger_evidence_ids": [
-            "ev-001"
-          ],
-          "purpose": "Find the age of the domain (R-08, R-09)",
-          "attempt": 1,
-          "status": "completed",
-          "started_at": "2026-12-26T12:00:00Z",
-          "ended_at": "2026-12-26T12:00:00Z",
-          "result_ids": [
-            "ev-005"
-          ],
-          "outcome": "A registration date was found."
-        },
-        {
-          "action_id": "act-005",
-          "investigation_id": "inv-example-007",
           "check": "reputation",
           "target_id": "tgt-001",
           "provider_id": "fixture-reputation-a",
@@ -632,9 +613,28 @@
           "started_at": "2026-12-26T12:00:00Z",
           "ended_at": "2026-12-26T12:00:00Z",
           "result_ids": [
-            "ev-006"
+            "ev-005"
           ],
           "outcome": "The source has no known match for this exact address."
+        },
+        {
+          "action_id": "act-005",
+          "investigation_id": "inv-example-007",
+          "check": "registration",
+          "target_id": "tgt-003",
+          "provider_id": "fixture-registration",
+          "trigger_evidence_ids": [
+            "ev-001"
+          ],
+          "purpose": "Find the age of the domain (R-08, R-09)",
+          "attempt": 1,
+          "status": "completed",
+          "started_at": "2026-12-26T12:00:00Z",
+          "ended_at": "2026-12-26T12:00:00Z",
+          "result_ids": [
+            "ev-006"
+          ],
+          "outcome": "A registration date was found."
         }
       ],
       "evidence": [
@@ -742,27 +742,6 @@
           "evidence_id": "ev-005",
           "action_id": "act-004",
           "investigation_id": "inv-example-007",
-          "target_id": "tgt-003",
-          "scope": "domain",
-          "check": "registration",
-          "source": "fixture-registration",
-          "independence_group": null,
-          "observed_at": "2026-12-26T12:00:00Z",
-          "status": "completed",
-          "value": {
-            "kind": "registration",
-            "registered_at": "2016-01-13T12:00:00Z",
-            "registrar": "Example Registrar"
-          },
-          "reason_code": null,
-          "reason": "A registration date was found.",
-          "simulated": true,
-          "rule_contributions": {}
-        },
-        {
-          "evidence_id": "ev-006",
-          "action_id": "act-005",
-          "investigation_id": "inv-example-007",
           "target_id": "tgt-001",
           "scope": "url",
           "check": "reputation",
@@ -777,6 +756,27 @@
           },
           "reason_code": null,
           "reason": "The source has no known match for this exact address.",
+          "simulated": true,
+          "rule_contributions": {}
+        },
+        {
+          "evidence_id": "ev-006",
+          "action_id": "act-005",
+          "investigation_id": "inv-example-007",
+          "target_id": "tgt-003",
+          "scope": "domain",
+          "check": "registration",
+          "source": "fixture-registration",
+          "independence_group": null,
+          "observed_at": "2026-12-26T12:00:00Z",
+          "status": "completed",
+          "value": {
+            "kind": "registration",
+            "registered_at": "2016-01-13T12:00:00Z",
+            "registrar": "Example Registrar"
+          },
+          "reason_code": null,
+          "reason": "A registration date was found.",
           "simulated": true,
           "rule_contributions": {}
         }

@@ -1,6 +1,7 @@
-"""Rule-driven planner. It is the Phase 3 fallback when no model is available."""
+"""Rule-driven planner: which checks are still worth running, most important first."""
 
 from collections.abc import Iterator
+from dataclasses import dataclass, field
 from datetime import datetime
 
 from app.agent.validator import Proposal, Skip
@@ -23,17 +24,32 @@ _NOT_CONFIGURED = Skip(
 )
 
 
-def propose(record: InvestigationRecord, registry: ToolRegistry, now: datetime) -> list[Proposal]:
-    """Useful checks that have not run yet, most important first.
+@dataclass
+class Plan:
+    """Essential checks (FRD BR-04) run whatever a proposer says. Follow-ups may be reordered."""
 
-    Called again after every result, so each new fact can redirect the investigation.
+    essential: list[Proposal] = field(default_factory=list)
+    follow_ups: list[Proposal] = field(default_factory=list)
+
+
+def propose(record: InvestigationRecord, registry: ToolRegistry, now: datetime) -> list[Proposal]:
+    """Everything worth running that has not run yet, in the fixed order."""
+    current = plan(record, registry, now)
+    return current.essential + current.follow_ups
+
+
+def plan(record: InvestigationRecord, registry: ToolRegistry, now: datetime) -> Plan:
+    """Called again after every result, so each new fact can redirect the investigation.
+
+    Order: local inspection, destination, reputation of the final address, independent
+    corroboration, then domain age and the addresses passed on the way.
     """
     chain = build_chain(record.evidence, record.selected_target_id, record.policy)
     inspected = features_by_target(record.evidence)
     urls = _observed_urls(record, chain)
     done = {(a.check, a.target_id, a.provider_id) for a in record.actions}
 
-    wanted: list[Proposal] = [
+    essential: list[Proposal] = [
         Proposal(
             CheckType.LOCAL_INSPECTION,
             url.target_id,
@@ -47,10 +63,20 @@ def propose(record: InvestigationRecord, registry: ToolRegistry, now: datetime) 
     # inspected raises none.
     ready = [u for u in urls if u.target_id in inspected]
     if chain.stop is None and chain.head_id in inspected:
-        wanted += _destination(record, registry, chain, inspected[chain.head_id][0])
-    wanted += _registration(record, registry, ready, inspected)
-    wanted += _reputation(record, registry, ready, chain, inspected, now)
-    return [p for p in wanted if (p.check, p.target_id, p.provider_id) not in done]
+        essential += _destination(record, registry, chain, inspected[chain.head_id][0])
+    lookups = list(_reputation(record, registry, ready, chain, inspected, now))
+    confirmations = [p for p in lookups if p.corroborates]
+    first_lookups = [p for p in lookups if not p.corroborates]
+    essential += [p for p in first_lookups if p.target_id == chain.final_id]
+    # The final address comes first among the confirmations too.
+    follow_ups = sorted(confirmations, key=lambda p: p.target_id != chain.final_id)
+    follow_ups += _registration(record, registry, ready, inspected)
+    follow_ups += [p for p in first_lookups if p.target_id != chain.final_id]
+
+    def new(proposals: list[Proposal]) -> list[Proposal]:
+        return [p for p in proposals if (p.check, p.target_id, p.provider_id) not in done]
+
+    return Plan(new(essential), new(follow_ups))
 
 
 def _observed_urls(record: InvestigationRecord, chain: Chain) -> list[Target]:
@@ -177,7 +203,8 @@ def _reputation(
             if e.target_id == url.target_id and e.check == CheckType.REPUTATION
         }
         untried = [t for t in tools if t.provider.provider_id not in tried]
-        if detections and not corroborated(detections):
+        confirming = bool(detections) and not corroborated(detections)
+        if confirming:
             groups = {e.independence_group for e in detections} | {None}
             untried = [t for t in untried if t.provider.independence_group not in groups]
             trigger = detections[0].evidence_id
@@ -198,4 +225,5 @@ def _reputation(
                 tool.provider.provider_id,
                 (trigger,),
                 purpose,
+                corroborates=confirming,
             )

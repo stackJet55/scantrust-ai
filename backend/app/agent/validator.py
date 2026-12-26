@@ -25,6 +25,7 @@ class Proposal:
     trigger_evidence_ids: tuple[str, ...]
     purpose: str
     skip: Skip | None = None
+    corroborates: bool = False
 
 
 class ProposalRejected(ValueError):
