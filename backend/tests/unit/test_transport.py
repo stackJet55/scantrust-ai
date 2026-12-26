@@ -256,3 +256,34 @@ def test_named_resolver(monkeypatch):
         with pytest.raises(LookupFailed) as caught:
             ask(**kinds)
         assert caught.value.code == code
+
+
+def test_a_server_that_answers_and_leaves_at_once(network):
+    """The answer arrives before our side has finished the request."""
+
+    def hasty(connection, host, port):
+        connection.sendall(http(204))
+        connection.close()
+
+    network._serve = hasty
+    codes = set()
+    for _ in range(20):
+        try:
+            codes.add(get(network, f"http://{HOST}/").status_code)
+        except OutboundError as error:
+            codes.add(error.code)
+    assert codes <= {204, "network_failure"}
+
+
+def test_an_empty_write_after_the_peer_left(network):
+    import socket
+
+    from app.security.transport import _Stream
+
+    ours, theirs = socket.socketpair()
+    theirs.close()
+    stream = _Stream(ours, lambda: 1.0)
+    stream.write(b"")
+    with pytest.raises(OutboundError):
+        stream.write(b"x")
+    stream.close()

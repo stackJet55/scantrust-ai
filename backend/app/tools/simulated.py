@@ -8,21 +8,19 @@ import json
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Literal
-from urllib.parse import urljoin
 
 from app.contracts.actions import CheckStatus, CheckType, DataScope
 from app.contracts.base import Contract
 from app.contracts.evidence import (
-    CertificateResult,
     DnsResult,
-    HttpResponse,
     RegistrationResult,
     ReputationResult,
 )
 from app.contracts.inputs import Target
 from app.security.destination import is_public_address
 from app.tools.base import CheckTool, Observation, ProviderInfo, ToolContext, ToolRegistry
-from app.tools.urls import UrlRejected
+from app.tools.redirects import response_observation
+from app.tools.tls import invalid_certificate, stopped_by_certificate, valid_certificate
 
 _NOTICE = "Simulated provider for testing. Nothing leaves this system."
 
@@ -61,9 +59,7 @@ class Scenario(Contract):
     reputation: list[SimulatedProvider] = []
 
 
-class _Simulated:
-    check: CheckType
-
+class _Simulated(CheckTool):
     def __init__(self, scenario: Scenario, provider: ProviderInfo) -> None:
         self.scenario = scenario
         self.provider = provider
@@ -116,56 +112,15 @@ class SimulatedDestination(_Simulated):
             return _failed(
                 CheckStatus.UNAVAILABLE, "network_failure", "The connection failed.", now, True
             )
-        observations = []
-        if target.value.startswith("https:"):
-            failure = response.certificate_failure
-            observations.append(
-                Observation(
-                    CheckStatus.COMPLETED,
-                    f"Certificate validation failed: {failure}."
-                    if failure
-                    else "The certificate is valid. This does not show who runs the site.",
-                    now,
-                    CertificateResult(valid=not failure, failure=failure),
-                )
-            )
-            if failure:
-                return observations + _failed(
-                    CheckStatus.UNAVAILABLE,
-                    "invalid_certificate",
-                    "The connection stopped because the certificate is not valid.",
-                    now,
-                )
-        return [*observations, self._response(target, response, context)]
-
-    @staticmethod
-    def _response(target: Target, response: SimulatedResponse, context: ToolContext) -> Observation:
-        status = response.status or 0
-        location_id, code, reason = None, None, f"The site answered with HTTP {status}."
-        if 300 <= status < 400:
-            try:
-                if not response.location:
-                    raise UrlRejected("missing_location", "")
-                location_id = context.register_url(urljoin(target.raw, response.location)).target_id
-                reason = f"HTTP {status} redirects to another address."
-            except UrlRejected:
-                code = "unusable_location"
-                reason = f"HTTP {status} redirects without a usable web address."
-        value = HttpResponse(
-            status_code=status,
-            is_redirect=300 <= status < 400,
-            location_target_id=location_id,
-            security_headers=response.security_headers,
+        secure = target.value.startswith("https:")
+        if secure and response.certificate_failure:
+            failed = invalid_certificate(now, response.certificate_failure)
+            return [failed, stopped_by_certificate(now)]
+        locations = [response.location] if response.location else []
+        answer = response_observation(
+            target, response.status or 0, locations, response.security_headers, context
         )
-        refused = status in {401, 403, 429}
-        return Observation(
-            CheckStatus.PROBE_REFUSED if refused else CheckStatus.COMPLETED,
-            reason,
-            context.now(),
-            value,
-            reason_code=code,
-            transient=status >= 500,
-        )
+        return [valid_certificate(now), answer] if secure else [answer]
 
 
 class SimulatedRegistrationLookup(_Simulated):

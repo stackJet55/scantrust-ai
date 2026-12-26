@@ -49,7 +49,8 @@ def options_for(registry: ToolRegistry, url: Target) -> list[DisclosureOption]:
     return [
         disclosure_for(tool, url.site)
         for tool in registry.all()
-        if not (tool.check == CheckType.DNS and url.is_ip)
+        if tool.covers(url)
+        and not (tool.check == CheckType.DNS and url.is_ip)
         and not (
             tool.provider.data_scope == DataScope.REGISTRABLE_DOMAIN
             and url.registrable_domain is None

@@ -23,7 +23,7 @@ FAULTS = frozenset(
 )  # fmt: skip
 # These say nothing about the provider, because it was never asked or never got to answer.
 UNINFORMATIVE = frozenset({"declined", "policy_blocked", "not_applicable"})
-IGNORED_CODES = frozenset({"not_configured", "interrupted", "deadline"})
+IGNORED_CODES = frozenset({"not_configured", "not_covered", "interrupted", "deadline"})
 
 
 @dataclass(frozen=True)

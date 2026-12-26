@@ -1,6 +1,8 @@
 """Settings from the environment. Contradictions stop the application at start-up."""
 
+import ipaddress
 import os
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -20,6 +22,14 @@ class Settings:
     worker_heartbeat_seconds: float = 5
     cleanup_seconds: float = 60
     log_retention_days: int = 7
+    http_user_agent: str = "QRShield/0.2"
+    # Live checks stay off until the resolver, and what it keeps, has been recorded.
+    resolver_name: str = ""
+    resolver_addresses: tuple[str, ...] = ()
+    resolver_notice: str = ""
+    virustotal_enabled: bool = False
+    virustotal_api_key: str = field(default="", repr=False)
+    virustotal_notice: str = ""
 
     def __post_init__(self) -> None:
         if self.environment not in ENVIRONMENTS:
@@ -40,6 +50,28 @@ class Settings:
             raise ValueError("Poll within 10 seconds and clean up within 60")
         if not 1 <= self.log_retention_days <= 7:
             raise ValueError("LOG_RETENTION_DAYS must be from 1 to 7")
+        self._check_live()
+
+    @property
+    def live(self) -> bool:
+        return bool(self.resolver_addresses)
+
+    def _check_live(self) -> None:
+        resolver = (self.resolver_name, self.resolver_addresses, self.resolver_notice)
+        if any(resolver) and not all(resolver):
+            raise ValueError(
+                "Set DNS_RESOLVER_PROVIDER, DNS_RESOLVER_ADDRESSES and DNS_RESOLVER_NOTICE together"
+            )
+        for address in self.resolver_addresses:
+            ipaddress.ip_address(address)
+        if self.live and self.fixture_scenario:
+            raise ValueError("FIXTURE_SCENARIO and live checks must not be mixed")
+        if self.virustotal_enabled and not (
+            self.live and self.virustotal_api_key and self.virustotal_notice
+        ):
+            raise ValueError("VT_ENABLED needs VIRUSTOTAL_API_KEY, VT_NOTICE and a DNS resolver")
+        if not re.fullmatch(r"[\x21-\x7e]+", self.http_user_agent):
+            raise ValueError("HTTP_USER_AGENT must be one plain product name")
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
@@ -48,6 +80,14 @@ class Settings:
         def text(name: str, default: str = "") -> str:
             return values.get(name, "").strip() or default
 
+        def switch(name: str) -> bool:
+            value = text(name, "false").lower()
+            if value not in {"true", "false"}:
+                raise ValueError(f"{name} must be true or false")
+            return value == "true"
+
+        if switch("SECOND_REPUTATION_ENABLED"):
+            raise ValueError("No second reputation source has been approved for this release")
         scenario = text("FIXTURE_SCENARIO")
         # An unset APP_ENV is treated as production, so fixtures need an explicit opt-in.
         return cls(
@@ -61,4 +101,13 @@ class Settings:
             worker_heartbeat_seconds=float(text("WORKER_HEARTBEAT_SECONDS", "5")),
             cleanup_seconds=float(text("CLEANUP_INTERVAL_SECONDS", "60")),
             log_retention_days=int(text("LOG_RETENTION_DAYS", "7")),
+            http_user_agent=text("HTTP_USER_AGENT", "QRShield/0.2"),
+            resolver_name=text("DNS_RESOLVER_PROVIDER"),
+            resolver_addresses=tuple(
+                part.strip() for part in text("DNS_RESOLVER_ADDRESSES").split(",") if part.strip()
+            ),
+            resolver_notice=text("DNS_RESOLVER_NOTICE"),
+            virustotal_enabled=switch("VT_ENABLED"),
+            virustotal_api_key=text("VIRUSTOTAL_API_KEY"),
+            virustotal_notice=text("VT_NOTICE"),
         )

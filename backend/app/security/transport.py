@@ -158,6 +158,8 @@ class _Stream(httpcore.NetworkStream):
         return data
 
     def write(self, buffer: bytes, timeout: float | None = None) -> None:
+        if not buffer:
+            return  # httpcore ends a request this way, when a fast server may already be gone
         self._socket.settimeout(self._remaining())
         try:
             self._socket.sendall(buffer)

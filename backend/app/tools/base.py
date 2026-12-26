@@ -1,4 +1,4 @@
-"""The interface every check implements. Phase 2 adapters plug in here."""
+"""The interface every check implements. Live and simulated checks look the same from outside."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -57,6 +57,10 @@ class CheckTool(Protocol):
     provider: ProviderInfo
 
     def run(self, target: Target, context: ToolContext) -> list[Observation]: ...
+
+    def covers(self, target: Target) -> bool:
+        """Whether this provider can say anything about the target's site."""
+        return True
 
 
 class ToolRegistry:

@@ -22,6 +22,11 @@ from app.tools.base import CheckTool, ToolRegistry
 _NOT_CONFIGURED = Skip(
     CheckStatus.UNAVAILABLE, "not_configured", "No provider is configured for this check."
 )
+_NOT_COVERED = Skip(
+    CheckStatus.UNAVAILABLE,
+    "not_covered",
+    "No configured provider can answer this for the address.",
+)
 
 
 @dataclass
@@ -88,8 +93,8 @@ def _discovered_by(chain: Chain, url: Target) -> tuple[str, ...]:
     return tuple(t.evidence_id for t in chain.transitions if t.destination_id == url.target_id)[:1]
 
 
-def _first(registry: ToolRegistry, check: CheckType) -> CheckTool | None:
-    return next(iter(registry.for_check(check)), None)
+def _first(registry: ToolRegistry, check: CheckType, target: Target) -> CheckTool | None:
+    return next((t for t in registry.for_check(check) if t.covers(target)), None)
 
 
 def _related(record: InvestigationRecord, scope: TargetScope, value: str | None) -> Target | None:
@@ -99,14 +104,15 @@ def _related(record: InvestigationRecord, scope: TargetScope, value: str | None)
 def _simple(
     registry: ToolRegistry, check: CheckType, target: Target, trigger: Evidence, purpose: str
 ) -> Proposal:
-    tool = _first(registry, check)
+    tool = _first(registry, check, target)
+    missing = _NOT_COVERED if registry.for_check(check) else _NOT_CONFIGURED
     return Proposal(
         check,
         target.target_id,
         tool.provider.provider_id if tool else None,
         (trigger.evidence_id,),
         purpose,
-        None if tool else _NOT_CONFIGURED,
+        None if tool else missing,
     )
 
 

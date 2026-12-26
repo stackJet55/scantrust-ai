@@ -74,6 +74,25 @@ POSTGRES = {
     "DATABASE_URL": "postgresql://x",
 }
 
+LIVE = {
+    "DNS_RESOLVER_PROVIDER": "Example resolver",
+    "DNS_RESOLVER_ADDRESSES": "192.0.2.53, 2001:db8::53",
+    "DNS_RESOLVER_NOTICE": "Keeps nothing.",
+}
+
+
+def test_live_checks_need_their_facts_recorded():
+    from app.wiring import build_registry
+
+    assert build_registry(Settings.from_env({})).all() == []
+    settings = Settings.from_env(LIVE)
+    assert settings.resolver_addresses == ("192.0.2.53", "2001:db8::53")
+    checks = {t.check.value for t in build_registry(settings).all()}
+    assert checks == {"dns_resolution", "destination_contact", "registration"}
+    allowed = LIVE | {"VT_ENABLED": "true", "VIRUSTOTAL_API_KEY": "k", "VT_NOTICE": "n"}
+    settings = Settings.from_env(allowed)
+    assert build_registry(settings).for_check("reputation") and "'k'" not in repr(settings)
+
 
 @pytest.mark.parametrize(
     "change",
@@ -86,6 +105,16 @@ POSTGRES = {
         {"WORKER_HEARTBEAT_SECONDS": "15"},
         {"CLEANUP_INTERVAL_SECONDS": "3600"},
         {"LOG_RETENTION_DAYS": "30"},
+        {"DNS_RESOLVER_ADDRESSES": "192.0.2.53"},
+        LIVE | {"DNS_RESOLVER_NOTICE": ""},
+        LIVE | {"DNS_RESOLVER_ADDRESSES": "dns.example"},
+        LIVE | {"APP_ENV": "test", "FIXTURE_SCENARIO": "x.json"},
+        {"VT_ENABLED": "true", "VIRUSTOTAL_API_KEY": "k", "VT_NOTICE": "n"},
+        LIVE | {"VT_ENABLED": "true", "VT_NOTICE": "n"},
+        LIVE | {"VT_ENABLED": "true", "VIRUSTOTAL_API_KEY": "k"},
+        LIVE | {"VT_ENABLED": "yes"},
+        {"SECOND_REPUTATION_ENABLED": "true"},
+        LIVE | {"HTTP_USER_AGENT": "a\r\nX: 1"},
     ],
 )
 def test_contradictory_settings_stop_the_start(change):
