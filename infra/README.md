@@ -1,3 +1,7 @@
 # Infrastructure
 
-Reserved for AWS deployment and Supabase PostgreSQL migrations. No resources or database connections exist. Lambda/ECR/Docker implementation belongs to P3-05; migrations to P2-01. Deployment topology and retention enforcement are proposals requiring review. Never put credentials in tracked files.
+- [database/](database/README.md): the private PostgreSQL schema, its accounts and the record of
+  where it has been applied. It is applied by hand, so `migrations/` stays an unused placeholder.
+- `aws/`: reserved for the Phase 3 deployment.
+
+No cloud resource has been created from this repository. Never put credentials in tracked files.

@@ -4,6 +4,7 @@ import pytest
 from fastapi import BackgroundTasks
 
 from app.contracts.inputs import StartInvestigationRequest
+from app.storage.repository import RecordGone, StorageUnavailable
 from tests.helpers import PREFIX, Api, decisions, qr_png
 
 URL = "https://www.example.com/"
@@ -47,7 +48,9 @@ def test_sessions(api):
 
 
 def test_session_token_is_stored_only_as_a_hash(api, app):
-    assert api.token not in repr(vars(app.state.lifecycle.repository))
+    service = app.state.lifecycle
+    assert service.repository.find_session(api.token, service.clock()) is None
+    assert service.authenticate(api.token)
 
 
 def test_mixed_codes(api):
@@ -215,17 +218,18 @@ def test_late_worker_writes_are_dropped(api, held, ending):
             a["status"] for a in state["timeline"] if a["check"] == "dns_resolution"
         }
     else:
-        assert held.state.lifecycle.repository._investigations == {}
+        with pytest.raises(RecordGone):
+            held.state.lifecycle.repository.get_investigation(investigation_id)
 
 
 def test_inactivity_deletes_everything(api, app, clock):
-    api.start(api.preview(URL))
+    investigation_id = api.start(api.preview(URL)).json()["investigation_id"]
     clock.advance(minutes=29)
-    assert api.preview(URL)  # activity extends the session
+    assert api.status(investigation_id)["report_available"]  # activity extends the session
     clock.advance(minutes=30)
     error(api.call("POST", "/preview/url", json={"url": URL}), 401, "invalid_session")
-    repository = app.state.lifecycle.repository
-    assert not repository._sessions and not repository._previews
+    with pytest.raises(RecordGone):
+        app.state.lifecycle.repository.get_investigation(investigation_id)
 
 
 def test_secrets_stay_out_of_responses_and_logs(api, caplog):
@@ -259,3 +263,30 @@ def test_responses_are_private(api):
     response = api.client.get(f"{PREFIX}/health")
     assert response.headers["cache-control"] == "no-store"
     assert response.headers["x-request-id"].startswith("req-")
+
+
+def test_storage_outage_uses_the_error_envelope(api, app, monkeypatch):
+    def down(*_):
+        raise StorageUnavailable("OperationalError")
+
+    monkeypatch.setattr(app.state.lifecycle.repository, "find_session", down)
+    body = error(api.call("POST", "/preview/url", json={"url": URL}), 503, "unavailable")
+    assert body["retryable"]
+
+
+def test_uploads_never_touch_a_disk(api, monkeypatch):
+    """PR-04. A temporary file would persist raw QR bytes."""
+    import tempfile
+
+    def refuse(*_, **__):
+        raise AssertionError("the upload was written to disk")
+
+    monkeypatch.setattr(tempfile, "_io_open", refuse, raising=False)
+    monkeypatch.setattr(tempfile.SpooledTemporaryFile, "rollover", refuse)
+    assert api.upload(qr_png(URL) + b"\0" * 5_000_000).status_code == 200
+
+
+def test_identifiers_with_nul_match_nothing(api):
+    error(api.call("GET", "/investigations/inv%00"), 404, "not_found")
+    preview = api.preview(URL) | {"preview_id": "prv\0"}
+    error(api.start(preview), 404, "not_found")

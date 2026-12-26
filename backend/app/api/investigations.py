@@ -54,7 +54,7 @@ def report(investigation_id: str, service: Service, session_id: SessionId) -> Re
     return service.report(session_id, investigation_id)
 
 
-@router.post("/{investigation_id}/cancel", responses=documented(401, 404, 409, 422, 503))
+@router.post("/{investigation_id}/cancel", responses=documented(401, 404, 409, 422))
 def cancel(investigation_id: str, service: Service, session_id: SessionId) -> InvestigationView:
     """Stop now. Finished checks stay available in a report marked as interrupted."""
     return service.cancel(session_id, investigation_id)

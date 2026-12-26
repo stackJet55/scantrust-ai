@@ -1,12 +1,12 @@
 """Resume one investigation by ID."""
 
 import logging
+import secrets
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
 from app.agent.orchestrator import Orchestrator
-from app.contracts.reports import InvestigationStatus
 from app.policy.references import References
 from app.storage.repository import RecordGone, Repository, StaleWrite
 from app.tools.base import ToolRegistry
@@ -20,19 +20,22 @@ class Worker:
     registry: ToolRegistry
     references: References
     clock: Callable[[], datetime]
+    lease_seconds: float = 100  # longer than any scan until leases are renewed (P2-04)
 
     def run(self, investigation_id: str) -> bool:
         """Claim and run. Returns False when there is nothing to do, so replays are harmless."""
         try:
-            record = self.repository.get_investigation(investigation_id)
-            ready = record.status in (InvestigationStatus.QUEUED, InvestigationStatus.RUNNING)
-            if record.claimed or not ready:
+            lease_id = secrets.token_hex(16)
+            record = self.repository.claim(
+                lease_id, self.clock(), self.lease_seconds, investigation_id
+            )
+            if record is None:
                 return False
-            record.claimed = True
-            record.status = InvestigationStatus.RUNNING
-            self.repository.save_investigation(record)
             Orchestrator(
-                self.registry, self.references, self.clock, self.repository.save_investigation
+                self.registry,
+                self.references,
+                self.clock,
+                lambda r: self.repository.save_investigation(r, self.clock(), lease_id),
             ).run(record)
         except (RecordGone, StaleWrite):
             # Cancelled, cleared or claimed elsewhere. Whatever we held is dropped.

@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 from app.contracts.base import ErrorBody, ErrorResponse
+from app.storage.repository import StorageUnavailable
 
 log = logging.getLogger(__name__)
 
@@ -36,7 +37,7 @@ def not_found() -> ApiError:
 
 def documented(*statuses: int) -> dict[int | str, dict]:
     """OpenAPI entries for the error responses a route can return."""
-    return {status: {"model": ErrorResponse} for status in (*statuses, 500)}
+    return {status: {"model": ErrorResponse} for status in (*statuses, 500, 503)}
 
 
 def _respond(request: Request, error: ApiError) -> JSONResponse:
@@ -86,6 +87,14 @@ def install_error_handlers(app: FastAPI) -> None:
             error.status_code, (error.status_code, "request_failed", "The request failed.")
         )
         return _respond(request, ApiError(status, code, message))
+
+    @app.exception_handler(StorageUnavailable)
+    async def storage_unavailable(request: Request, error: StorageUnavailable) -> JSONResponse:
+        log.error("storage_unavailable error=%s", error)
+        return _respond(
+            request,
+            ApiError(503, "unavailable", "The service is unavailable. Try again.", retryable=True),
+        )
 
     @app.exception_handler(Exception)
     async def unexpected(request: Request, error: Exception) -> JSONResponse:

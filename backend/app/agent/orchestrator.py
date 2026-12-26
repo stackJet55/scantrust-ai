@@ -126,7 +126,6 @@ class Orchestrator:
             options=list(options.values()),
         )
         record.status = InvestigationStatus.AWAITING_CONSENT
-        record.claimed = False
         self._save(record)
 
     def _perform(
@@ -283,4 +282,6 @@ class Orchestrator:
             action.status.value, (action.ended_at - action.started_at).total_seconds(),
             record.policy.version,
         )  # fmt: skip
-        self._save(record)
+        if action.ended_at < record.deadline_at:
+            self._save(record)
+        # Otherwise the loop stops here, and the final report is saved with this result.

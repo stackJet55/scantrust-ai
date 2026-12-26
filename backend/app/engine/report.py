@@ -78,7 +78,6 @@ def finalize(record: InvestigationRecord, now: datetime, stop: StopReason) -> No
             action.outcome = "The investigation ended before this check finished."
     record.stop_reason = stop
     record.pending_consent = None
-    record.claimed = False
     try:
         record.report = build_report(record, now, stop)
     except Exception as error:
