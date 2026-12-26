@@ -15,17 +15,17 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from app.agent.orchestrator import Orchestrator
-from app.contracts.records import InvestigationRecord
 from app.contracts.reports import TERMINAL
 from app.policy.references import References
-from app.services.events import Event, EventLog, InMemoryEvents, record_safely
+from app.security.redaction import describe_error
+from app.services.events import EventLog, InMemoryEvents, own_lines_only, record_finish
 from app.services.expiry import finish_overdue
 from app.services.quotas import InMemoryQuotas, QuotaStore
 from app.storage.cleanup import sweep, sweep_diagnostics
 from app.storage.repository import RecordGone, Repository, StaleWrite, StorageUnavailable
 from app.tools.base import ToolRegistry
 
-log = logging.getLogger(__name__)
+log = logging.getLogger("app.worker")  # also when this file is run as a program
 
 
 @dataclass
@@ -72,21 +72,9 @@ class Worker:
                 "worker_stopped id=%s reason=%s", record.investigation_id, type(error).__name__
             )
             return None
-        self._report(record)
-        return record.investigation_id
-
-    def _report(self, record: InvestigationRecord) -> None:
         if record.status in TERMINAL:
-            now = self.clock()
-            event = Event(
-                now,
-                record.status.value,
-                record.stop_reason.value if record.stop_reason else None,
-                investigation_id=record.investigation_id,
-                policy_version=record.policy.version,
-                duration_ms=int((now - record.started_at).total_seconds() * 1000),
-            )
-            record_safely(self.events, event)
+            record_finish(self.events, record, self.clock())
+        return record.investigation_id
 
     @contextmanager
     def _heartbeat(self, investigation_id: str, lease_id: str) -> Iterator[None]:
@@ -135,11 +123,12 @@ class WorkerLoop:
 
     def housekeep(self) -> bool:
         now = self.worker.clock()
-        finish_overdue(self.worker.repository, now)
+        # Deleting comes first, so trouble with one scan can never delay it.
         if time.monotonic() >= self._next_cleanup:
             sweep(self.worker.repository, now)
             sweep_diagnostics(self.worker.events, self.worker.quotas, now, self.retention_days)
             self._next_cleanup = time.monotonic() + self.cleanup_seconds
+        finish_overdue(self.worker.repository, self.worker.events, now)
         return False
 
     def _repeat(self, step: Callable[[], bool]) -> None:
@@ -148,8 +137,8 @@ class WorkerLoop:
             try:
                 busy = step()
             except Exception as error:
-                # One bad round must not end the process. The text could hold private data.
-                log.error("worker_round_failed error=%s", type(error).__name__)
+                # One bad round must not end the process.
+                log.error("worker_round_failed error=%s", describe_error(error))
             if not busy:
                 self.stop.wait(self.poll_seconds)
 
@@ -158,7 +147,8 @@ def main() -> None:
     from app.config import Settings
     from app.wiring import build_worker, build_worker_loop
 
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    logging.basicConfig(format="%(asctime)s %(levelname)s %(message)s")
+    own_lines_only()
     settings = Settings.from_env()
     if settings.worker_mode != "standalone":
         raise SystemExit("Set WORKER_MODE=standalone to run a separate worker.")

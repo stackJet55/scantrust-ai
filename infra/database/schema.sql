@@ -18,6 +18,9 @@ begin
   end if;
 end
 $$;
+-- The role carries these settings because a connection pooler ignores what a client asks for.
+alter role qrshield_backend set statement_timeout = '5s';
+alter role qrshield_backend set timezone = 'UTC';
 
 create table qrshield.sessions (
   session_id    text primary key,

@@ -1,0 +1,626 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: QRShield API, scan worker and minute job. Three Lambda functions that share one image.
+
+Parameters:
+  Stage:
+    Type: String
+    Default: staging
+    AllowedValues: [staging, production]
+  ImageUri:
+    Type: String
+    Description: The image by digest, never by tag. A rollback passes the previous digest.
+    AllowedPattern: "[0-9]{12}\\.dkr\\.ecr\\.[a-z0-9-]+\\.amazonaws\\.com/qrshield-backend@sha256:[0-9a-f]{64}"
+  PortalOrigins:
+    Type: String
+    Description: Exact origins of the reviewed web app, separated by commas
+    AllowedPattern: "https://[a-z0-9.-]+(,https://[a-z0-9.-]+)*"
+  AlertEmail:
+    Type: String
+    Description: The person responsible for recovery. They must confirm the subscription email.
+    AllowedPattern: "[^@ ]+@[^@ ]+"
+  MonthlyBudget:
+    Type: Number
+    Description: Warns before the whole account spends this many US dollars a month. Stops nothing.
+    Default: 10
+    MinValue: 1
+  ReservedConcurrency:
+    Type: Number
+    Description: >-
+      Most API requests, and most scans, that may run at once. This is the real limit on cost.
+      0 leaves it to the account, which new accounts need because their total is too low to reserve.
+    Default: 0
+    MinValue: 0
+
+  DatabaseSecret:
+    Type: String
+    Description: Secret with the JSON key DATABASE_URL, for the restricted role qrshield_backend
+  ProviderSecret:
+    Type: String
+    Description: Secret with VIRUSTOTAL_API_KEY or GEMINI_API_KEY or both, for the ones that are on
+    Default: ""
+  SecretsRevision:
+    Type: Number
+    Description: Raise it after changing a secret. Otherwise the functions keep the old value.
+    Default: 1
+
+  # Notices are shown to users before they agree. Record the facts first (docs/decisions).
+  ResolverName:
+    Type: String
+    Default: ""
+  ResolverAddresses:
+    Type: String
+    Default: ""
+  ResolverNotice:
+    Type: String
+    Default: ""
+  VirusTotal:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+  VirusTotalNotice:
+    Type: String
+    Default: ""
+  Gemini:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+  GeminiModel:
+    Type: String
+    Default: ""
+  GeminiNotice:
+    Type: String
+    Default: ""
+  GeminiPerMinute:
+    Type: Number
+    Default: 5
+  GeminiPerDay:
+    Type: Number
+    Default: 100
+
+Rules:
+  KeysNeedASecret:
+    RuleCondition: !Or [!Equals [!Ref VirusTotal, "true"], !Equals [!Ref Gemini, "true"]]
+    Assertions:
+      - Assert: !Not [!Equals [!Ref ProviderSecret, ""]]
+        AssertDescription: VirusTotal and Gemini need ProviderSecret
+
+Conditions:
+  UseVirusTotal: !Equals [!Ref VirusTotal, "true"]
+  UseGemini: !Equals [!Ref Gemini, "true"]
+  Reserve: !Not [!Equals [!Ref ReservedConcurrency, 0]]
+
+Resources:
+  # Functions. The image itself sets APP_ENV=production, on staging too.
+
+  ApiFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub qrshield-${Stage}-api
+      Description: HTTP API. Stores each scan and calls the worker with its ID.
+      PackageType: Image
+      Code:
+        ImageUri: !Ref ImageUri
+      ImageConfig:
+        Command: [app.handlers.api.handler]
+      Architectures: [x86_64]
+      Role: !GetAtt ApiRole.Arn
+      # Decoding the largest accepted image takes about 750 MB. This size is one full processor.
+      MemorySize: 1769
+      Timeout: 20
+      ReservedConcurrentExecutions: !If [Reserve, !Ref ReservedConcurrency, !Ref AWS::NoValue]
+      LoggingConfig:
+        LogGroup: !Ref Logs
+        LogFormat: JSON
+        ApplicationLogLevel: INFO
+        SystemLogLevel: WARN
+      Environment:
+        Variables:
+          STORAGE_BACKEND: postgres
+          DATABASE_URL: !Sub "{{resolve:secretsmanager:${DatabaseSecret}:SecretString:DATABASE_URL}}"
+          SECRETS_REVISION: !Ref SecretsRevision
+          WORKER_MODE: lambda
+          WORKER_FUNCTION_NAME: !Sub qrshield-${Stage}-worker
+          CORS_ORIGINS: !Ref PortalOrigins
+          # The API asks for permission to use these providers. It never holds their keys.
+          DNS_RESOLVER_PROVIDER: !Ref ResolverName
+          DNS_RESOLVER_ADDRESSES: !Ref ResolverAddresses
+          DNS_RESOLVER_NOTICE: !Ref ResolverNotice
+          VT_ENABLED: !Ref VirusTotal
+          VT_NOTICE: !Ref VirusTotalNotice
+          GEMINI_ENABLED: !Ref Gemini
+          GEMINI_MODEL: !Ref GeminiModel
+          GEMINI_NOTICE: !Ref GeminiNotice
+          GEMINI_PER_MINUTE: !Ref GeminiPerMinute
+          GEMINI_PER_DAY: !Ref GeminiPerDay
+
+  WorkerFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub qrshield-${Stage}-worker
+      Description: Runs one scan per call. The event holds a scan ID and nothing else.
+      PackageType: Image
+      Code:
+        ImageUri: !Ref ImageUri
+      ImageConfig:
+        Command: [app.handlers.worker.handler]
+      Architectures: [x86_64]
+      Role: !GetAtt WorkerRole.Arn
+      MemorySize: 1024
+      # A scan ends after 90 seconds at the latest.
+      Timeout: 100
+      ReservedConcurrentExecutions: !If [Reserve, !Ref ReservedConcurrency, !Ref AWS::NoValue]
+      LoggingConfig:
+        LogGroup: !Ref Logs
+        LogFormat: JSON
+        ApplicationLogLevel: INFO
+        SystemLogLevel: WARN
+      Environment:
+        Variables:
+          STORAGE_BACKEND: postgres
+          DATABASE_URL: !Sub "{{resolve:secretsmanager:${DatabaseSecret}:SecretString:DATABASE_URL}}"
+          SECRETS_REVISION: !Ref SecretsRevision
+          WORKER_MODE: lambda
+          WORKER_FUNCTION_NAME: !Sub qrshield-${Stage}-worker
+          DNS_RESOLVER_PROVIDER: !Ref ResolverName
+          DNS_RESOLVER_ADDRESSES: !Ref ResolverAddresses
+          DNS_RESOLVER_NOTICE: !Ref ResolverNotice
+          VT_ENABLED: !Ref VirusTotal
+          VT_NOTICE: !Ref VirusTotalNotice
+          VIRUSTOTAL_API_KEY: !If
+            - UseVirusTotal
+            - !Sub "{{resolve:secretsmanager:${ProviderSecret}:SecretString:VIRUSTOTAL_API_KEY}}"
+            - ""
+          GEMINI_ENABLED: !Ref Gemini
+          GEMINI_MODEL: !Ref GeminiModel
+          GEMINI_NOTICE: !Ref GeminiNotice
+          GEMINI_PER_MINUTE: !Ref GeminiPerMinute
+          GEMINI_PER_DAY: !Ref GeminiPerDay
+          GEMINI_API_KEY: !If
+            - UseGemini
+            - !Sub "{{resolve:secretsmanager:${ProviderSecret}:SecretString:GEMINI_API_KEY}}"
+            - ""
+
+  MaintenanceFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub qrshield-${Stage}-maintenance
+      Description: Deletes expired data, finishes overdue scans and calls a worker for lost ones.
+      PackageType: Image
+      Code:
+        ImageUri: !Ref ImageUri
+      ImageConfig:
+        Command: [app.handlers.maintenance.handler]
+      Architectures: [x86_64]
+      Role: !GetAtt MaintenanceRole.Arn
+      MemorySize: 512
+      Timeout: 50
+      ReservedConcurrentExecutions: !If [Reserve, 1, !Ref AWS::NoValue]
+      LoggingConfig:
+        LogGroup: !Ref Logs
+        LogFormat: JSON
+        ApplicationLogLevel: INFO
+        SystemLogLevel: WARN
+      Environment:
+        Variables:
+          STORAGE_BACKEND: postgres
+          DATABASE_URL: !Sub "{{resolve:secretsmanager:${DatabaseSecret}:SecretString:DATABASE_URL}}"
+          SECRETS_REVISION: !Ref SecretsRevision
+          WORKER_MODE: lambda
+          WORKER_FUNCTION_NAME: !Sub qrshield-${Stage}-worker
+
+  # The scan is stored before the worker is called, and the minute job calls again if a call was
+  # lost. Lambda's own retries would only add late duplicates.
+  WorkerCalls:
+    Type: AWS::Lambda::EventInvokeConfig
+    Properties:
+      FunctionName: !Ref WorkerFunction
+      Qualifier: $LATEST
+      MaximumRetryAttempts: 0
+      MaximumEventAgeInSeconds: 60
+  MaintenanceCalls:
+    Type: AWS::Lambda::EventInvokeConfig
+    Properties:
+      FunctionName: !Ref MaintenanceFunction
+      Qualifier: $LATEST
+      MaximumRetryAttempts: 0
+      MaximumEventAgeInSeconds: 60
+
+  EveryMinute:
+    Type: AWS::Events::Rule
+    Properties:
+      Description: Starts the QRShield minute job
+      ScheduleExpression: rate(1 minute)
+      Targets:
+        - Id: maintenance
+          Arn: !GetAtt MaintenanceFunction.Arn
+  EveryMinuteMayStartIt:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref MaintenanceFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt EveryMinute.Arn
+
+  # HTTPS entry. Visitors have no accounts, so it is public. The API checks every session token
+  # and answers browsers only from the reviewed origins.
+
+  ApiUrl:
+    Type: AWS::Lambda::Url
+    Properties:
+      TargetFunctionArn: !GetAtt ApiFunction.Arn
+      AuthType: NONE
+      InvokeMode: BUFFERED
+  AnyoneMayOpenTheUrl:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunctionUrl
+      FunctionName: !Ref ApiFunction
+      Principal: "*"
+      FunctionUrlAuthType: NONE
+  OnlyThroughTheUrl:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref ApiFunction
+      Principal: "*"
+      InvokedViaFunctionUrl: true
+
+  # Permissions. No function can read a secret, change AWS or call anything but the worker.
+
+  ApiRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: QRShield API - write its log and call the worker
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: api
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt Logs.Arn
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt WorkerFunction.Arn
+  WorkerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: QRShield worker - write its log
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: worker
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt Logs.Arn
+  MaintenanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: QRShield minute job - write its log and call the worker
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: maintenance
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt Logs.Arn
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt WorkerFunction.Arn
+
+  # Log and metrics. A line holds codes, IDs and numbers only, and is kept as long as the FRD allows.
+
+  Logs:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub /qrshield/${Stage}
+      RetentionInDays: 7
+
+  # The line about a finished scan has no "check" field. The lines about single checks do.
+  CompletedScans:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref Logs
+      FilterPattern: '{ ($.outcome = "completed") && ($.check NOT EXISTS) }'
+      MetricTransformations:
+        - MetricNamespace: !Sub QRShield/${Stage}
+          MetricName: CompletedScans
+          MetricValue: "1"
+  ScanTime:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref Logs
+      FilterPattern: '{ ($.outcome = "completed") && ($.check NOT EXISTS) }'
+      MetricTransformations:
+        - MetricNamespace: !Sub QRShield/${Stage}
+          MetricName: ScanTime
+          MetricValue: $.duration_ms
+          Unit: Milliseconds
+  LateScans:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref Logs
+      FilterPattern: '{ $.code = "deadline_exceeded" }'
+      MetricTransformations:
+        - MetricNamespace: !Sub QRShield/${Stage}
+          MetricName: LateScans
+          MetricValue: "1"
+  FailedScans:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref Logs
+      FilterPattern: >-
+        { ($.outcome = "failed") && ($.check NOT EXISTS) ||
+        ($.code = "coordination_failure") || ($.message = "finish_failed*") }
+      MetricTransformations:
+        - MetricNamespace: !Sub QRShield/${Stage}
+          MetricName: FailedScans
+          MetricValue: "1"
+  UsedUpAllowance:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref Logs
+      FilterPattern: '{ ($.code = "quota") || ($.code = "provider_rate_limited") }'
+      MetricTransformations:
+        - MetricNamespace: !Sub QRShield/${Stage}
+          MetricName: UsedUpAllowance
+          MetricValue: "1"
+  ProviderFaults:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref Logs
+      FilterPattern: >-
+        { ($.code = "resolver_timeout") || ($.code = "resolver_failure") ||
+        ($.code = "provider_unavailable") || ($.code = "provider_refused") ||
+        ($.code = "provider_response") || ($.code = "tool_error") }
+      MetricTransformations:
+        - MetricNamespace: !Sub QRShield/${Stage}
+          MetricName: ProviderFaults
+          MetricValue: "1"
+  # Reported once per run, so it also shows that the minute job works.
+  RestartedScans:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref Logs
+      FilterPattern: "{ $.restarted >= 0 }"
+      MetricTransformations:
+        - MetricNamespace: !Sub QRShield/${Stage}
+          MetricName: RestartedScans
+          MetricValue: $.restarted
+
+  # Alarms and cost. docs/runbook.md says what to do about each one.
+
+  Alerts:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub qrshield-${Stage}-alerts
+      Subscription:
+        - Protocol: email
+          Endpoint: !Ref AlertEmail
+
+  ApiFailing:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub qrshield-${Stage}-api-failing
+      AlarmDescription: The API answered with server errors.
+      Namespace: AWS/Lambda
+      MetricName: Url5xxCount
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref ApiFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      Threshold: 3
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Alerts]
+      OKActions: [!Ref Alerts]
+  ApiSlow:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub qrshield-${Stage}-api-slow
+      AlarmDescription: API requests have taken more than 2 seconds on average for 15 minutes.
+      Namespace: AWS/Lambda
+      MetricName: UrlRequestLatency
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref ApiFunction
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 3
+      ComparisonOperator: GreaterThanThreshold
+      Threshold: 2000
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Alerts]
+      OKActions: [!Ref Alerts]
+  WorkerFailing:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub qrshield-${Stage}-worker-failing
+      AlarmDescription: A worker crashed or ran out of time or memory. The minute job calls another.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref WorkerFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      Threshold: 1
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Alerts]
+      OKActions: [!Ref Alerts]
+  # The FRD aims for a report within 10 seconds, not counting the time a visitor takes to answer.
+  WorkerSlow:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub qrshield-${Stage}-worker-slow
+      AlarmDescription: One in twenty worker runs has taken over 10 seconds for 15 minutes.
+      Namespace: AWS/Lambda
+      MetricName: Duration
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref WorkerFunction
+      ExtendedStatistic: p95
+      Period: 300
+      EvaluationPeriods: 3
+      ComparisonOperator: GreaterThanThreshold
+      Threshold: 10000
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Alerts]
+      OKActions: [!Ref Alerts]
+  # All functions of the account share one pool, so this counts every function in the region.
+  Throttled:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub qrshield-${Stage}-throttled
+      AlarmDescription: Lambda refused calls because too many functions ran at once.
+      Namespace: AWS/Lambda
+      MetricName: Throttles
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      Threshold: 1
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Alerts]
+      OKActions: [!Ref Alerts]
+  MinuteJobStopped:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub qrshield-${Stage}-minute-job-stopped
+      AlarmDescription: The minute job has not succeeded for 5 minutes, so expired data stays stored.
+      Namespace: !Sub QRShield/${Stage}
+      MetricName: RestartedScans
+      Statistic: SampleCount
+      Period: 300
+      EvaluationPeriods: 1
+      ComparisonOperator: LessThanThreshold
+      Threshold: 1
+      TreatMissingData: breaching
+      AlarmActions: [!Ref Alerts]
+      OKActions: [!Ref Alerts]
+  ScansFailing:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub qrshield-${Stage}-scans-failing
+      AlarmDescription: A scan stopped on an internal error or ended without a report.
+      Namespace: !Sub QRShield/${Stage}
+      MetricName: FailedScans
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      Threshold: 1
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Alerts]
+      OKActions: [!Ref Alerts]
+  # A few are normal: a visitor who never answers a question also uses up the 90 seconds.
+  ScansLate:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub qrshield-${Stage}-scans-late
+      AlarmDescription: At least 5 scans reached the 90 second limit within an hour.
+      Namespace: !Sub QRShield/${Stage}
+      MetricName: LateScans
+      Statistic: Sum
+      Period: 3600
+      EvaluationPeriods: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      Threshold: 5
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Alerts]
+      OKActions: [!Ref Alerts]
+  AllowanceUsedUp:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub qrshield-${Stage}-allowance-used-up
+      AlarmDescription: A provider allowance is used up. Scans go on without that provider.
+      Namespace: !Sub QRShield/${Stage}
+      MetricName: UsedUpAllowance
+      Statistic: Sum
+      Period: 3600
+      EvaluationPeriods: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      Threshold: 1
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Alerts]
+      OKActions: [!Ref Alerts]
+  ProviderFailing:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub qrshield-${Stage}-provider-failing
+      AlarmDescription: An outside provider failed at least 5 times within 15 minutes.
+      Namespace: !Sub QRShield/${Stage}
+      MetricName: ProviderFaults
+      Statistic: Sum
+      Period: 900
+      EvaluationPeriods: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      Threshold: 5
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Alerts]
+      OKActions: [!Ref Alerts]
+
+  Budget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: !Sub qrshield-${Stage}
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit:
+          Amount: !Ref MonthlyBudget
+          Unit: USD
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 80
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+        - Notification:
+            NotificationType: FORECASTED
+            ComparisonOperator: GREATER_THAN
+            Threshold: 100
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+
+Outputs:
+  ApiUrl:
+    Description: Public address of the API
+    Value: !GetAtt ApiUrl.FunctionUrl
+  Image:
+    Description: The running image. Write it down before the next deployment, for a rollback.
+    Value: !Ref ImageUri

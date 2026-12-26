@@ -1,6 +1,7 @@
 import json
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -77,6 +78,12 @@ POSTGRES = {
     "DATABASE_URL": "postgresql://x",
 }
 
+LAMBDA = {
+    "WORKER_MODE": "lambda",
+    "WORKER_FUNCTION_NAME": "worker",
+    "AWS_REGION": "eu-central-1",
+}
+
 LIVE = {
     "DNS_RESOLVER_PROVIDER": "Example resolver",
     "DNS_RESOLVER_ADDRESSES": "192.0.2.53, 2001:db8::53",
@@ -136,7 +143,14 @@ def test_building_the_app_does_not_load_the_model_sdk():
     [
         {"STORAGE_BACKEND": "sqlite"},
         {"DATABASE_URL": ""},
-        {"WORKER_MODE": "lambda"},
+        {"WORKER_MODE": "cloud"},
+        {"WORKER_MODE": "lambda", "AWS_REGION": "eu-central-1"},
+        {"WORKER_MODE": "lambda", "WORKER_FUNCTION_NAME": "worker"},
+        LAMBDA | {"STORAGE_BACKEND": "memory"},
+        {"CORS_ORIGINS": "*"},
+        {"CORS_ORIGINS": "https://*.example"},
+        {"CORS_ORIGINS": "https://portal.example/"},
+        {"CORS_ORIGINS": "https://portal.example, http://localhost:5173"},
         {"WORKER_MODE": "standalone", "STORAGE_BACKEND": "memory"},
         {"WORKER_LEASE_SECONDS": "60"},
         {"WORKER_HEARTBEAT_SECONDS": "15"},
@@ -167,9 +181,40 @@ def test_contradictory_settings_stop_the_start(change):
         Settings.from_env(POSTGRES | change)
 
 
+@pytest.mark.parametrize("mode", [{"WORKER_MODE": "standalone"}, LAMBDA])
+def test_keys_are_needed_only_where_checks_run(mode):
+    from app.wiring import build_registry, build_worker
+
+    described = POSTGRES | mode | LIVE | GEMINI | {"VT_ENABLED": "true", "VT_NOTICE": "n"}
+    settings = Settings.from_env(described | {"GEMINI_API_KEY": ""})
+    registry = build_registry(settings)  # enough for an API to name every recipient
+    assert registry.planner and registry.for_check("reputation")
+    with pytest.raises(ValueError, match="VIRUSTOTAL_API_KEY where checks run"):
+        build_worker(settings)
+    with pytest.raises(ValueError, match="GEMINI_API_KEY where checks run"):
+        build_worker(replace(settings, virustotal_api_key="k"))
+    assert build_worker(replace(settings, virustotal_api_key="k", gemini_api_key="k"))
+
+
+def test_browser_origins_are_exact():
+    settings = Settings.from_env({"CORS_ORIGINS": "https://a.example, https://b.example:8443"})
+    assert settings.cors_origins == ("https://a.example", "https://b.example:8443")
+    local = {"APP_ENV": "development", "CORS_ORIGINS": "http://localhost:5173"}
+    assert Settings.from_env(local).cors_origins == ("http://localhost:5173",)
+
+
 def test_settings_do_not_print_credentials():
     settings = Settings.from_env(POSTGRES | {"DATABASE_URL": "postgresql://u:hunter2@h/d"})
     assert "hunter2" not in repr(settings)
+
+
+@pytest.mark.parametrize("url", ["postgresql//u:hunter2@h/d", "postgresql://u:hun ter2@h/d"])
+def test_a_mistyped_database_address_is_not_repeated(url):
+    from app.storage.postgres import connection_settings
+
+    with pytest.raises(ValueError, match="DATABASE_URL is not a valid") as failure:
+        connection_settings(url)
+    assert failure.value.__suppress_context__ and "ter2" not in str(failure.value)
 
 
 @pytest.mark.parametrize(

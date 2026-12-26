@@ -238,6 +238,27 @@ def test_one_worker_holds_a_scan(repository, make, clock):
     assert repository.get_investigation("inv-1").status == InvestigationStatus.RUNNING
 
 
+def test_scans_that_no_worker_holds_can_be_found(repository, make, clock):
+    def unclaimed(seconds=0):
+        return repository.unclaimed(clock(), clock() - timedelta(seconds=seconds))
+
+    repository.start_investigation(make(), clock())
+    clock.advance(seconds=10)
+    repository.start_investigation(make("ses-2", "inv-2", "prv-2"), clock())
+    assert (unclaimed(), unclaimed(seconds=10)) == (["inv-1", "inv-2"], ["inv-1"])
+    repository.claim("lease", clock(), 20, "inv-1")
+    assert unclaimed() == ["inv-2"]  # held, so somebody is working on it
+    clock.advance(seconds=20)
+    assert unclaimed() == ["inv-1", "inv-2"]
+    held = repository.claim("lease", clock(), 20, "inv-1")
+    held.status = InvestigationStatus.AWAITING_CONSENT
+    repository.save_investigation(held, clock(), "lease")
+    clock.advance(seconds=20)
+    assert unclaimed() == ["inv-2"]  # paused for the user
+    repository.delete_session("ses-2")
+    assert unclaimed() == []
+
+
 def test_stale_and_unleased_writes_are_refused(repository, make, clock):
     repository.start_investigation(make(), clock())
     old = repository.claim("old", clock(), 20)

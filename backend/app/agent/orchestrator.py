@@ -25,6 +25,7 @@ from app.engine.coverage import assess_coverage
 from app.engine.facts import build_chain
 from app.engine.report import finalize
 from app.policy.references import References
+from app.security.redaction import describe_error
 from app.services.consent import options_for, permission
 from app.services.events import Event, EventLog, InMemoryEvents, record_safely
 from app.services.quotas import InMemoryQuotas, QuotaStore
@@ -68,10 +69,11 @@ class Orchestrator:
         except (StaleWrite, RecordGone, StorageUnavailable):
             raise
         except Exception as error:
-            # Keep what was collected. The type alone is logged, since text may hold a URL.
+            # Keep what was collected.
             log.error(
-                "coordination_failure id=%s error=%s", record.investigation_id, type(error).__name__
-            )
+                "coordination_failure id=%s error=%s",
+                record.investigation_id, describe_error(error),
+            )  # fmt: skip
             late = self._clock() >= record.deadline_at
             stop = StopReason.DEADLINE if late else StopReason.COORDINATION_FAILURE
         if stop is not None:
@@ -225,7 +227,7 @@ class Orchestrator:
         except Exception as error:
             log.warning(
                 "tool_error id=%s check=%s error=%s",
-                record.investigation_id, proposal.check, type(error).__name__,
+                record.investigation_id, proposal.check, describe_error(error),
             )  # fmt: skip
             observations = [
                 Observation(
@@ -261,7 +263,7 @@ class Orchestrator:
             features = inspect_url(url, record.policy, self._references)
         except Exception as error:
             log.error(
-                "inspection_error id=%s error=%s", record.investigation_id, type(error).__name__
+                "inspection_error id=%s error=%s", record.investigation_id, describe_error(error)
             )
             return Observation(
                 CheckStatus.UNAVAILABLE,
@@ -323,12 +325,6 @@ class Orchestrator:
         action.status = observations[-1].status
         action.outcome = observations[-1].reason
         action.ended_at = self._clock()
-        log.info(
-            "action id=%s action=%s check=%s attempt=%d status=%s seconds=%.3f policy=%s",
-            record.investigation_id, action.action_id, action.check.value, action.attempt,
-            action.status.value, (action.ended_at - action.started_at).total_seconds(),
-            record.policy.version,
-        )  # fmt: skip
         event = Event(
             action.ended_at,
             action.status.value,

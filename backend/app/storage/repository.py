@@ -65,6 +65,9 @@ class Repository(Protocol):
     def overdue(self, now: datetime) -> list[str]:
         """Unfinished scans that have reached their deadline."""
 
+    def unclaimed(self, now: datetime, queued_before: datetime) -> list[str]:
+        """Scans that could run but that no worker holds: never picked up, or dropped."""
+
     def claim(
         self, lease_id: str, now: datetime, seconds: float, investigation_id: str | None = None
     ) -> InvestigationRecord | None:
@@ -221,19 +224,22 @@ class InMemoryRepository:
                 if i.status not in TERMINAL and i.deadline_at <= now
             ]
 
+    def unclaimed(self, now: datetime, queued_before: datetime) -> list[str]:
+        with self._lock:
+            return [
+                key
+                for key, claim in self._claims.items()
+                if claim.ready_at <= queued_before and self._can_run(key, claim, now)
+            ]
+
     def claim(
         self, lease_id: str, now: datetime, seconds: float, investigation_id: str | None = None
     ) -> InvestigationRecord | None:
         with self._lock:
             for key, claim in sorted(self._claims.items(), key=lambda item: item[1].ready_at):
-                record = self._investigations[key]
-                if (
-                    investigation_id not in (None, key)
-                    or claim.held(now)
-                    or record.deadline_at <= now
-                    or not self._live(record.session_id, now)
-                ):
+                if investigation_id not in (None, key) or not self._can_run(key, claim, now):
                     continue
+                record = self._investigations[key]
                 claim.lease_id = lease_id
                 claim.locked_until = min(now + timedelta(seconds=seconds), record.deadline_at)
                 record.status = InvestigationStatus.RUNNING
@@ -249,6 +255,11 @@ class InMemoryRepository:
             deadline = self._investigations[investigation_id].deadline_at
             claim.locked_until = min(now + timedelta(seconds=seconds), deadline)
             return True
+
+    def _can_run(self, investigation_id: str, claim: _Claim, now: datetime) -> bool:
+        record = self._investigations[investigation_id]
+        live = self._live(record.session_id, now)
+        return live and record.deadline_at > now and not claim.held(now)
 
     def _live(self, session_id: str, now: datetime) -> bool:
         session = self._sessions.get(session_id)

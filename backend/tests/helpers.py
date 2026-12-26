@@ -1,9 +1,12 @@
 """Shared test tools: synthetic QR images, evidence and a small API client."""
 
+import base64
 import io
+import json
 
 import cv2
 import numpy as np
+from fastapi.testclient import TestClient
 from PIL import Image
 
 from app.contracts.actions import CheckStatus, CheckType, DisclosureDecision
@@ -102,6 +105,50 @@ class Api:
             assert self.answer(state, allow).status_code == 200
         assert state["status"] == "completed"
         return self.call("GET", f"/investigations/{investigation_id}/report").json()
+
+
+class FunctionUrl:
+    """Sends requests as the events a function URL creates (payload format 2.0)."""
+
+    class Answer:
+        def __init__(self, result: dict) -> None:
+            self.status_code = result["statusCode"]
+            self.headers = result["headers"]
+            self.text = result.get("body", "")
+
+        def json(self):
+            return json.loads(self.text)
+
+    def __init__(self, handler) -> None:
+        self._handler = handler
+        # Only used to encode a request the way an HTTP client does.
+        self._encoder = TestClient(lambda *_: None, base_url="https://api.example")
+
+    def request(self, method: str, path: str, **kwargs):
+        request = self._encoder.build_request(method, path, **kwargs)
+        event = {
+            "version": "2.0",
+            "routeKey": "$default",
+            "rawPath": request.url.path,
+            "rawQueryString": request.url.query.decode(),
+            "headers": dict(request.headers),
+            "requestContext": {
+                "http": {
+                    "method": method,
+                    "path": request.url.path,
+                    "protocol": "HTTP/1.1",
+                    "sourceIp": "203.0.113.7",
+                    "userAgent": "test",
+                },
+                "stage": "$default",
+            },
+            "body": base64.b64encode(request.read()).decode(),
+            "isBase64Encoded": True,
+        }
+        return self.Answer(self._handler(event, None))
+
+    def post(self, path: str, **kwargs):
+        return self.request("POST", path, **kwargs)
 
 
 def decisions(options: list[dict], allow) -> list[dict]:

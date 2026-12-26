@@ -24,6 +24,10 @@ browser roles have no access, and row level security has no policy for them.
 4. From `backend/`, run `uv run python -m scripts.check_database` with `DATABASE_ADMIN_URL` set. It
    only reads the catalog and reports every difference from the specification.
 5. Add a row to the table below.
+6. Give the application its address in `DATABASE_URL`. AWS Lambda reaches IPv4 addresses only and
+   opens many short connections, so use the shared pooler in transaction mode:
+   `postgresql://qrshield_backend.<project>:<password>@<pooler host>:6543/postgres`. The tests pass
+   behind PgBouncer in the same mode. Supabase's own pooler has not been tried yet.
 
 To change the schema, edit `schema.sql` in a reviewed pull request, write the exact statements for
 existing databases in that pull request, apply them as the owner, run the check again and record it.
@@ -39,6 +43,8 @@ existing databases in that pull request, apply them as the owner, run the check 
 - Supabase project and region.
 - How long deleted rows stay in backups and point-in-time recovery, and what a restore brings
   back. After any restore, delete expired sessions before the API is reachable.
+- Whether to check the server's certificate. The backend always asks for encryption, but
+  `sslmode=verify-full` also proves who answers. It needs Supabase's certificate in the image.
 - Whether the project's statement logs keep bound values. The backend always sends addresses as
   bound values, never inside the statement text.
 

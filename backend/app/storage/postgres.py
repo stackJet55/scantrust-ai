@@ -54,23 +54,25 @@ select to_jsonb(i) - 'policy' as scan, i.policy, k.idempotency_key, k.request_fi
 from qrshield.investigations i join qrshield.idempotency_keys k using (investigation_id)
 """  # noqa: S608 - no value is interpolated
 
-_CLAIM = """
+_CAN_RUN = """
 select i.investigation_id, i.deadline_at
 from qrshield.investigations i
 join qrshield.work_claims c using (investigation_id)
 join qrshield.sessions s on s.session_id = i.session_id
-where c.ready_at <= %(now)s and (c.locked_until is null or c.locked_until <= %(now)s)
+where c.ready_at <= %(ready)s and (c.locked_until is null or c.locked_until <= %(now)s)
   and i.status in ('queued', 'running') and i.deadline_at > %(now)s and s.expires_at > %(now)s
   and (%(id)s::text is null or i.investigation_id = %(id)s)
 order by c.ready_at
-limit 1
-for update of i skip locked
 """
 
 
 def connection_settings(database_url: str) -> str:
     """Require TLS for any server that is not this machine."""
-    settings = conninfo_to_dict(database_url)
+    try:
+        settings = conninfo_to_dict(database_url)
+    except psycopg.ProgrammingError:
+        # The original text quotes the address, password included.
+        raise ValueError("DATABASE_URL is not a valid connection address") from None
     local = str(settings.get("host", "")) in {"localhost", "127.0.0.1", "::1"}
     if not local and settings.get("sslmode") not in ("require", "verify-ca", "verify-full"):
         settings["sslmode"] = "require"
@@ -80,7 +82,7 @@ def connection_settings(database_url: str) -> str:
 class Database:
     """A small connection pool. It opens on first use, so start-up needs no database."""
 
-    def __init__(self, database_url: str, *, options: str = "", max_connections: int = 10) -> None:
+    def __init__(self, database_url: str, *, max_connections: int = 10) -> None:
         self._pool = ConnectionPool(
             connection_settings(database_url),
             min_size=0,
@@ -89,12 +91,8 @@ class Database:
             open=False,
             check=ConnectionPool.check_connection,
             # A connection pooler in front of the server does not support prepared statements.
-            kwargs={
-                "row_factory": dict_row,
-                "prepare_threshold": None,
-                "connect_timeout": 5,
-                "options": f"-c statement_timeout=5000 -c timezone=UTC {options}".strip(),
-            },
+            # The role itself sets the time zone and the time limit of a statement.
+            kwargs={"row_factory": dict_row, "prepare_threshold": None, "connect_timeout": 5},
         )
 
     @contextmanager
@@ -440,11 +438,21 @@ class PostgresRepository:
             ).fetchall()
         return [row["investigation_id"] for row in rows]
 
+    def unclaimed(self, now: datetime, queued_before: datetime) -> list[str]:
+        with self._db.transaction() as db:
+            rows = db.execute(
+                _CAN_RUN + "limit 100", {"now": now, "ready": queued_before, "id": None}
+            ).fetchall()
+        return [row["investigation_id"] for row in rows]
+
     def claim(
         self, lease_id: str, now: datetime, seconds: float, investigation_id: str | None = None
     ) -> InvestigationRecord | None:
         with self._db.transaction() as db:
-            chosen = db.execute(_CLAIM, {"now": now, "id": investigation_id}).fetchone()
+            chosen = db.execute(
+                _CAN_RUN + "limit 1 for update of i skip locked",
+                {"now": now, "ready": now, "id": investigation_id},
+            ).fetchone()
             if chosen is None:
                 return None
             key = chosen["investigation_id"]

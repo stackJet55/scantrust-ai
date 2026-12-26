@@ -30,6 +30,7 @@ GRANTS = {
     "operational_logs": "sid",
 }
 LETTERS = {"SELECT": "s", "INSERT": "i", "UPDATE": "u", "DELETE": "d"}
+SETTINGS = ("statement_timeout=5s", "TimeZone=UTC")
 INDEXES = {
     "sessions_expires_at", "previews_expires_at", "investigations_one_active",
     "investigations_unfinished", "targets_identity", "consent_requests_one_pending",
@@ -78,6 +79,14 @@ def problems(db: psycopg.Connection) -> list[str]:
             "('anon', 'authenticated', 'service_role') "
             "and has_schema_privilege(oid, to_regnamespace('qrshield'), 'usage')"
         )
+    ]
+    settings = db.execute(
+        "select coalesce(rolconfig, '{}') from pg_roles where rolname = 'qrshield_backend'"
+    ).fetchone()
+    found += [
+        f"the role qrshield_backend does not set {setting}"
+        for setting in SETTINGS
+        if not settings or setting not in settings[0]
     ]
     policies = db.execute(
         "select tablename, roles::text[] from pg_policies where schemaname = 'qrshield'"

@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
+from app.contracts.records import InvestigationRecord
 from app.storage.repository import StorageUnavailable
 
 log = logging.getLogger(__name__)
@@ -76,9 +77,31 @@ class InMemoryEvents:
             self.events.popleft()
 
 
+def own_lines_only() -> None:
+    """Libraries can log the addresses they talk to, so only their warnings are kept."""
+    logging.getLogger().setLevel(logging.WARNING)
+    logging.getLogger("app").setLevel(logging.INFO)
+
+
 def record_safely(events: EventLog, event: Event) -> None:
-    """Losing a diagnostic must not lose a scan."""
+    """Log one event and store it. Losing a diagnostic must not lose a scan."""
+    fields = {k: v for k, v in vars(event).items() if v is not None and k != "occurred_at"}
+    # On AWS Lambda the extra fields join the JSON line, where the metric filters read them.
+    log.info("event %s", " ".join(f"{k}={v}" for k, v in fields.items()), extra=fields)
     try:
         events.record(event)
     except StorageUnavailable:
         log.warning("event_dropped outcome=%s", event.outcome)
+
+
+def record_finish(events: EventLog, record: InvestigationRecord, now: datetime) -> None:
+    """Called once per scan, by whoever saved it as finished."""
+    event = Event(
+        now,
+        record.status.value,
+        record.stop_reason.value if record.stop_reason else None,
+        investigation_id=record.investigation_id,
+        policy_version=record.policy.version,
+        duration_ms=int((now - record.started_at).total_seconds() * 1000),
+    )
+    record_safely(events, event)

@@ -1,13 +1,26 @@
 """Mask values that may be secret before anything reaches a user, a report or a log."""
 
 import re
+import traceback
+from pathlib import Path
 from urllib.parse import unquote
 
+APP = str(Path(__file__).parents[1])
 MASK = "***"
 _SENSITIVE_NAMES = {
     "token", "reset", "key", "apikey", "auth", "session", "password", "verify", "invite",
     "magic", "secret", "code", "otp", "confirm", "activate", "unsubscribe", "login-link",
 }  # fmt: skip
+
+
+def describe_error(error: BaseException) -> str:
+    """The type, and the last line of this application it passed through. For logs.
+
+    The text of an error can quote an address, a password or what a provider sent.
+    """
+    own = [f for f in traceback.extract_tb(error.__traceback__) if f.filename.startswith(APP)]
+    place = f"@{Path(own[-1].filename).name}:{own[-1].lineno}" if own else ""
+    return type(error).__name__ + place
 
 
 def looks_secret(text: str) -> bool:

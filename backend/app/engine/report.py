@@ -44,6 +44,7 @@ from app.engine.facts import (
 )
 from app.engine.scoring import calculate_score, evaluate_rules
 from app.engine.verdict import decide_verdict
+from app.security.redaction import describe_error
 from app.services.events import FAULTS
 
 log = logging.getLogger(__name__)
@@ -85,7 +86,7 @@ def finalize(record: InvestigationRecord, now: datetime, stop: StopReason) -> No
     try:
         record.report = build_report(record, now, stop)
     except Exception as error:
-        log.error("report_failed id=%s error=%s", record.investigation_id, type(error).__name__)
+        log.error("report_failed id=%s error=%s", record.investigation_id, describe_error(error))
         record.status = InvestigationStatus.FAILED
         return
     record.status = (

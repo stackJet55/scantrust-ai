@@ -32,6 +32,7 @@ from app.errors import ApiError, not_found
 from app.policy.loader import Policy
 from app.policy.references import References
 from app.services.consent import UnknownDisclosure, options_for, record_decisions
+from app.services.events import EventLog, InMemoryEvents, record_finish
 from app.services.expiry import finish_if_overdue
 from app.storage.cleanup import sweep
 from app.storage.repository import ActiveInvestigation, RecordGone, Repository, StaleWrite
@@ -57,6 +58,7 @@ class Lifecycle:
     policy: Policy
     clock: Callable[[], datetime]
     new_id: Callable[[str], str] = field(default=new_id)
+    events: EventLog = field(default_factory=InMemoryEvents)
 
     # Sessions
 
@@ -247,7 +249,7 @@ class Lifecycle:
     def _reconcile(self, record: InvestigationRecord) -> InvestigationRecord:
         """Finish a paused or abandoned investigation whose time has run out."""
         try:
-            return finish_if_overdue(self.repository, record, self.clock())
+            return finish_if_overdue(self.repository, self.events, record, self.clock())
         except RecordGone:
             raise not_found() from None
 
@@ -293,11 +295,12 @@ class Lifecycle:
             finalize(record, now, StopReason.CANCELLED)
             try:
                 self.repository.save_investigation(record, now)
-                return to_view(record)
             except StaleWrite:
                 continue
             except RecordGone:
                 raise not_found() from None
+            record_finish(self.events, record, now)
+            return to_view(record)
         raise ApiError(503, "busy", "The investigation is busy. Try again.", retryable=True)
 
     def clear(self, session_id: str, investigation_id: str) -> None:

@@ -17,5 +17,9 @@ Status: implemented for Phase 2, team approval pending. Not deployed anywhere.
   A 429 blocks the provider for every worker.
 - **Diagnostics.** `operational_logs` has columns only for IDs, codes and numbers. Rows expire after
   seven days. `/health` calls a provider available only after it has answered in the last 15 minutes.
+- **AWS Lambda.** No process runs all the time there. The API calls a worker for each scan, and a job
+  that runs every minute does the housekeeping and calls a worker for abandoned scans. An overdue
+  scan that nobody watches is then finished within a minute. Queue, leases and deadlines are the
+  same ([0007](0007-aws-deployment.md)).
 
 A process runs one scan at a time. A scan waiting for permission does not occupy a worker.

@@ -5,7 +5,6 @@ or useless answer is enough: the fixed order serves the rest. A request is saved
 and shown to the user like any check, but what the model says is never evidence.
 """
 
-import logging
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime
@@ -36,8 +35,6 @@ from app.services.consent import disclosure_for, permission
 from app.services.events import Event, EventLog, record_safely
 from app.tools.base import CheckTool, Observation, ProviderInfo, ToolContext, ToolRegistry
 from app.tools.provider_api import ProviderFailed
-
-log = logging.getLogger(__name__)
 
 MAX_REQUESTS = 3  # in one scan. A proposal, since Policy P1.1 does not mention it.
 _GOES_ON = "The fixed order continues."
@@ -178,7 +175,6 @@ class Advisor:
 
     def _note_refusal(self, record: InvestigationRecord, code: str, now: datetime) -> None:
         request = record.actions[-1]
-        log.warning("proposal_refused id=%s code=%s", record.investigation_id, code)
         event = Event(
             now,
             "rejected",

@@ -60,6 +60,7 @@ def test_the_unchanged_call_is_accepted(bench):
 
 @pytest.mark.parametrize("case", REPLIES, ids=lambda case: case["name"])
 def test_a_refused_reply_changes_nothing(bench, without_model, caplog, case):
+    caplog.set_level("INFO")
     changes = case.get("arguments", {})
     model = FakeModel(lambda view: reply(domain_age(view, case.get("function"), **changes)))
     expected = without_model()

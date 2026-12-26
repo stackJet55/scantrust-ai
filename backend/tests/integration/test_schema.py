@@ -22,10 +22,18 @@ def test_the_check_notices_drift():
         db.execute("grant usage on schema qrshield to anon")
         db.execute("grant update on qrshield.reports to qrshield_backend")
         db.execute("drop index qrshield.investigations_one_active")
+        db.execute("alter role qrshield_backend reset statement_timeout")
         found = "\n".join(problems(db))
         db.rollback()
-    for text in ("evidence", "anon", "reports", "investigations_one_active"):
+    for text in ("evidence", "anon", "reports", "investigations_one_active", "statement_timeout"):
         assert text in found
+
+
+def test_the_role_brings_its_time_limit_and_time_zone():
+    """A connection pooler ignores settings that a client sends."""
+    with psycopg.connect(DATABASE_URL) as db:
+        assert db.execute("show statement_timeout").fetchone() == ("5s",)
+        assert db.execute("show timezone").fetchone() == ("UTC",)
 
 
 @pytest.mark.parametrize("role", ["anon", "authenticated"])

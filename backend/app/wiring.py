@@ -10,6 +10,7 @@ from app.contracts.actions import DataScope
 from app.policy.references import References, default_references
 from app.security.resolver import NamedResolver, Resolver
 from app.security.transport import SafeClient
+from app.services.dispatch import Dispatcher, LambdaDispatcher, LocalDispatcher, QueueDispatcher
 from app.services.events import EventLog, InMemoryEvents
 from app.services.quotas import InMemoryQuotas, QuotaStore
 from app.storage.repository import InMemoryRepository, Repository
@@ -129,7 +130,27 @@ def make_worker(
     )
 
 
+def build_dispatcher(settings: Settings, worker: Worker) -> Dispatcher:
+    if settings.worker_mode == "lambda":
+        return build_lambda_dispatcher(settings)
+    return QueueDispatcher() if settings.worker_mode == "standalone" else LocalDispatcher(worker)
+
+
+def build_lambda_dispatcher(settings: Settings) -> LambdaDispatcher:
+    # Only a deployment on AWS needs its SDK, which takes a while to load.
+    import boto3
+    from botocore.config import Config
+
+    # Starting a scan must stay quick. A second call for the same scan does no harm.
+    limits = Config(
+        connect_timeout=1, read_timeout=3, retries={"total_max_attempts": 2, "mode": "standard"}
+    )
+    client = boto3.client("lambda", region_name=settings.aws_region, config=limits)
+    return LambdaDispatcher(client, settings.worker_function)
+
+
 def build_worker(settings: Settings) -> Worker:
+    settings.require_keys()
     return make_worker(
         settings, build_stores(settings), build_registry(settings), default_references()
     )
