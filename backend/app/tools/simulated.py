@@ -22,7 +22,7 @@ from app.tools.base import CheckTool, Observation, ProviderInfo, ToolContext, To
 from app.tools.redirects import response_observation
 from app.tools.tls import invalid_certificate, stopped_by_certificate, valid_certificate
 
-_NOTICE = "Simulated provider for testing. Nothing leaves this system."
+NOTICE = "Simulated provider for testing. Nothing leaves this system."
 
 
 class SimulatedResponse(Contract):
@@ -176,7 +176,7 @@ class SimulatedReputation(_Simulated):
 
 def _provider(provider_id: str, name: str, scope: DataScope, fields: tuple[str, ...], purpose: str,
               group: str | None = None) -> ProviderInfo:  # fmt: skip
-    return ProviderInfo(provider_id, name, scope, fields, purpose, _NOTICE, group, simulated=True)
+    return ProviderInfo(provider_id, name, scope, fields, purpose, NOTICE, group, simulated=True)
 
 
 def build_simulated_registry(scenario_path: Path) -> ToolRegistry:

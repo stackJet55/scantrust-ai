@@ -3,10 +3,11 @@
 from dataclasses import dataclass
 
 from app.agent.catalogue import CATALOGUE
-from app.contracts.actions import CheckStatus, CheckType
+from app.contracts.actions import CheckStatus, CheckType, Decision
 from app.contracts.evidence import Evidence, HttpResponse
 from app.contracts.inputs import Target
 from app.contracts.records import InvestigationRecord
+from app.services.consent import disclosure_for, permission
 from app.tools.base import ToolRegistry
 
 
@@ -67,6 +68,17 @@ def validate(proposal: Proposal, record: InvestigationRecord, registry: ToolRegi
         proposal.provider_id is None or registry.get(proposal.check, proposal.provider_id) is None
     ):
         raise ProposalRejected("unknown_provider")
+
+
+def decision_for(
+    proposal: Proposal, record: InvestigationRecord, registry: ToolRegistry
+) -> Decision | None:
+    """The user's answer for this check. None means they have not been asked yet."""
+    tool = registry.get(proposal.check, proposal.provider_id)
+    if proposal.skip or tool is None:
+        return Decision.ALLOW  # nothing leaves the system
+    site = record.target(proposal.target_id).site
+    return permission(record.consents, disclosure_for(tool, site))
 
 
 def _supports(item: Evidence, target: Target, record: InvestigationRecord) -> bool:

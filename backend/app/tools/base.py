@@ -86,7 +86,7 @@ class ToolRegistry:
     def for_check(self, check: CheckType) -> list[CheckTool]:
         return [t for (c, _), t in self._tools.items() if c == check]
 
-    def get(self, check: CheckType, provider_id: str) -> CheckTool | None:
+    def get(self, check: CheckType, provider_id: str | None) -> CheckTool | None:
         return self._tools.get((check, provider_id))
 
     def all(self) -> list[CheckTool]:

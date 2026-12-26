@@ -8,19 +8,11 @@ from collections import Counter
 
 import pytest
 
+from app.agent.simulated import call, last_first, reply
 from app.contracts.actions import CheckType
 from app.contracts.reports import InvestigationStatus
 from tests.conftest import SCENARIO
-from tests.fake_model import (
-    INFO,
-    PURPOSE,
-    FakeModel,
-    call,
-    last_first,
-    one_at_a_time,
-    reply,
-    request_for,
-)
+from tests.fake_model import INFO, PURPOSE, FakeModel, one_at_a_time, request_for
 
 REPLIES = json.loads((SCENARIO.parent.parent / "model_replies.json").read_text())["replies"]
 
@@ -36,14 +28,6 @@ def domain_age(view, function=None, **changes):
     if function:
         option = option | {"function": function}
     return request_for(option, redirect["evidence_id"], **changes)
-
-
-def answers(model):
-    """What the model was told about its calls, one list for each turn after the first."""
-    return [
-        [part.function_response.response for part in request["contents"][-1].parts]
-        for request in model.requests[1:]
-    ]
 
 
 def result(record):
@@ -67,11 +51,11 @@ def without_model(bench):
 
 def test_the_unchanged_call_is_accepted(bench):
     """Otherwise every refusal below could have another cause."""
-    model = FakeModel(lambda view: reply(domain_age(view)), last_first)
-    record = bench.scan(model.planner())
-    assert "refused" not in answers(model)[0][0]
-    follow_ups = [(a.check, a.target_id) for a in record.actions][7:]
-    assert follow_ups[0] == (CheckType.REGISTRATION, "tgt-006")
+    record = bench.scan(FakeModel(lambda view: reply(domain_age(view)), last_first).planner())
+    steps = [(a.check, a.target_id, a.status) for a in record.actions]
+    request = steps.index((CheckType.AI_PLANNING, "tgt-001", "completed"))
+    assert steps[request + 1][:2] == (CheckType.REGISTRATION, "tgt-006")
+    assert bench.refused == []
 
 
 @pytest.mark.parametrize("case", REPLIES, ids=lambda case: case["name"])
@@ -81,8 +65,11 @@ def test_a_refused_reply_changes_nothing(bench, without_model, caplog, case):
     expected = without_model()
     record = bench.scan(model.planner())
     assert (bench.ran, result(record)) == expected
-    assert [a["refused"] for a in answers(model)[0]] == [case["refused"]]
-    assert f"code={case['refused']}" in caplog.text
+    assert bench.refused == [case["refused"]] and f"code={case['refused']}" in caplog.text
+    assert len(model.requests) == 1  # it had its chance
+    request = next(a for a in record.actions if a.check == CheckType.AI_PLANNING)
+    assert request.status == "policy_blocked" and request.result_ids == []
+    assert request.outcome.endswith("The fixed order continues.")
     for text in ("attacker", "print(1)", PURPOSE):
         assert text not in caplog.text + record.model_dump_json(), text
 
@@ -98,14 +85,16 @@ def test_one_bad_call_does_not_spoil_the_others(bench, without_model):
     )
     ran, expected = without_model()
     record = bench.scan(model.planner())
-    refused = [a.get("refused") for a in answers(model)[0]]
-    assert refused == ["unknown_target", None, "unknown_function"]
+    told = [p.function_response.response for p in model.requests[1]["contents"][-1].parts]
+    assert [t.get("refused") for t in told] == ["unknown_target", None, "unknown_function"]
+    request = next(a for a in record.actions if a.check == CheckType.AI_PLANNING)
+    assert request.outcome == "Suggested 1 check to run next. Not allowed: 2 more."
     assert Counter(bench.ran) == Counter(ran)
     assert record.report.verdict.verdict == "Suspicious" and record.report.score.raw == 35
 
 
 def test_a_repeated_call_runs_once(bench, without_model):
-    """AG-04. Twice in one turn, then again on every later turn."""
+    """AG-04. Twice in one turn, then again in the next one, which is then the last."""
     first = []
 
     def insist(view):
@@ -114,13 +103,12 @@ def test_a_repeated_call_runs_once(bench, without_model):
 
     model = FakeModel(insist)
     ran, _ = without_model()
-    bench.scan(model.planner())
+    record = bench.scan(model.planner())
     assert Counter(bench.ran) == Counter(ran)
     assert ("registration", "example.org") in bench.ran
-    assert [[a.get("refused") for a in turn] for turn in answers(model)][:2] == [
-        [None, None],
-        ["already_ran", "already_ran"],
-    ]
+    request = next(a for a in record.actions if a.check == CheckType.AI_PLANNING)
+    assert request.outcome == "Suggested 1 check to run next."
+    assert bench.refused == ["already_ran", "already_ran"] and len(model.requests) == 2
 
 
 def test_a_permitted_check_that_answers_nothing_is_refused(bench, without_model):
@@ -135,7 +123,7 @@ def test_a_permitted_check_that_answers_nothing_is_refused(bench, without_model)
     model = FakeModel(second_opinion, last_first)
     expected = without_model()
     record = bench.scan(model.planner())
-    assert answers(model)[0][0]["refused"] == "not_needed"
+    assert bench.refused == ["not_needed"]
     assert Counter(bench.ran) == Counter(expected[0])
     assert record.report.verdict.verdict == "Suspicious"
 
@@ -167,7 +155,7 @@ def test_no_source_is_asked_the_same_thing_twice(bench, without_model):
     ran, _ = without_model()
     bench.scan(model.planner())
     assert Counter(bench.ran) == Counter(ran)
-    assert [a["refused"] for a in answers(model)[0]] == ["already_ran", "already_ran"]
+    assert bench.refused == ["already_ran", "already_ran"]
 
 
 def test_an_invalid_certificate_is_final(bench, without_model):
@@ -191,7 +179,7 @@ def test_an_invalid_certificate_is_final(bench, without_model):
     expected = without_model(**scan)
     record = bench.scan(model.planner(), **scan)
     assert (bench.ran, result(record)) == expected
-    assert [a["refused"] for a in answers(model)[0]] == ["unknown_function", "unexpected_argument"]
+    assert bench.refused == ["unknown_function", "unexpected_argument"]
     assert record.report.final is None and record.report.coverage.status == "Partial"
 
 
@@ -211,16 +199,21 @@ def test_a_new_site_waits_for_the_user(bench):
             request_for(option, "ev-005", call_id="call-3"),
         )
 
-    model = FakeModel(guess, last_first)
-    record = bench.scan(model.planner(), more=())
-    refused = [a["refused"] for a in answers(model)[0]]
-    assert refused == ["unknown_target", "unknown_target", "unknown_evidence"]
+    record = bench.scan(FakeModel(guess).planner(), more=())
+    assert bench.refused == ["unknown_target", "unknown_target", "unknown_evidence"]
     assert record.target("tgt-006").value == "example.org"
     assert record.evidence[4].target_id == "tgt-004"  # ev-005 is about the new site
     assert not any("example.org" in target for _, target in bench.ran)
     assert record.status == InvestigationStatus.AWAITING_CONSENT
     asked = {o.provider_id for o in record.pending_consent.options}
-    assert INFO.provider_id in asked and "destination-site" in asked
+    assert "destination-site" in asked
+    assert INFO.provider_id not in asked  # it is not asked again, so it needs no permission
+
+
+def test_a_useful_model_needs_permission_for_the_new_site_too(bench):
+    record = bench.scan(FakeModel(last_first).planner(), more=())
+    asked = {(o.provider_id, o.target_scope) for o in record.pending_consent.options}
+    assert (INFO.provider_id, "example.org") in asked
 
 
 def test_a_declined_check_stays_declined(bench, without_model):
@@ -236,7 +229,7 @@ def test_a_declined_check_stays_declined(bench, without_model):
     model = FakeModel(both, last_first)
     ran, _ = without_model(deny=deny)
     bench.scan(model.planner(), deny=deny)
-    assert [a.get("refused") for a in answers(model)[0]] == ["not_permitted", None]
+    assert bench.refused == ["not_permitted"]
     assert Counter(bench.ran) == Counter(ran)
     assert ("registration", "bit.ly") not in bench.ran
 
@@ -258,6 +251,7 @@ def test_instructions_in_scanned_content_never_reach_the_model(bench, without_mo
     )
     source = next(t for t in bench.tools if t.provider.provider_id == "fixture-reputation-a")
     source.lookups[final] = source.lookups[bench.FINAL].model_copy(update={"category": ORDER})
+    source.lookups[short] = source.lookups[bench.SHORT]
 
     model = FakeModel(one_at_a_time)
     ran, _ = without_model(url=short)

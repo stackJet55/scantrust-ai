@@ -7,20 +7,11 @@ import pytest
 
 from app.agent.context import Planner
 from app.agent.gemini import SERVICE, Conversation, connect
-from app.agent.validator import ProposalRejected
+from app.agent.simulated import call, last_first, reply, situation
 from app.contracts.actions import CheckStatus, CheckType
 from app.security.transport import OutboundError
 from app.tools.provider_api import ProviderFailed
-from tests.fake_model import (
-    INFO,
-    FakeModel,
-    call,
-    last_first,
-    planner,
-    reply,
-    request_for,
-    situation,
-)
+from tests.fake_model import INFO, FakeModel, planner, request_for
 from tests.fake_network import PUBLIC, FakeNetwork, http
 
 HOST = "generativelanguage.googleapis.com"
@@ -73,10 +64,13 @@ def test_one_offline_proposal(bench):
     assert (rules["R-08"], rules["R-09"]) == ("not_assessed", "not_assessed")
 
     # 3. The reason links to the redirect, the outcome to the new evidence.
-    assert "age is unknown" in chosen.outcome
+    assert (chosen.purpose, chosen.outcome) == (
+        "Find the age of the domain (R-08, R-09), because the link redirected there",
+        "The registration date is not available. The domain's age is unknown.",
+    )
 
 
-def test_an_invented_target_runs_nothing(bench, caplog):
+def test_an_invented_target_runs_nothing(bench):
     """Section 4, step 4: refused, recorded, and the fixed order goes on."""
     bench.scan()
     plain = list(bench.ran)
@@ -85,12 +79,8 @@ def test_an_invented_target_runs_nothing(bench, caplog):
         chosen = option(view, "check_registration", [redirect(view)["leads_to"]])
         return reply(request_for(chosen, redirect(view)["evidence_id"], target_id="tgt-999"))
 
-    model = FakeModel(invented)
-    bench.scan(model.planner())
-    assert bench.ran == plain
-    assert "code=unknown_target" in caplog.text
-    answer = model.requests[1]["contents"][-1].parts[0].function_response.response
-    assert answer["refused"] == "unknown_target" and "facts" not in answer
+    bench.scan(FakeModel(invented).planner())
+    assert bench.ran == plain and bench.refused == ["unknown_target"]
 
 
 def test_the_request_names_only_permitted_functions_and_ids(bench):
@@ -193,9 +183,9 @@ def network():
 
 @pytest.fixture
 def views(bench):
-    """Two real views in a row: one before and one after a refused proposal."""
+    """Two real views in a row: one before and one after an accepted proposal."""
     seen = []
-    bench.scan(planner(lambda view: seen.append(view) or [ProposalRejected("invalid_arguments")]))
+    bench.scan(planner(lambda view: seen.append(view) or [view.menu[-1]]))
     return seen
 
 
@@ -229,7 +219,8 @@ def test_the_real_sdk_sends_one_request_to_one_address(network, views, clock, mo
     assert second["contents"][1]["parts"][0]["thoughtSignature"] == "c2lnbmVk"
     answer = second["contents"][2]["parts"][0]["functionResponse"]
     assert (answer["id"], answer["name"]) == ("c7", "check_registration")
-    assert answer["response"]["refused"] == "invalid_arguments"
+    assert answer["response"]["facts"][0]["check"] == "reputation"
+    assert answer["response"]["situation"]["permitted_checks"]
 
 
 def test_the_sdk_cannot_reach_anything_else(network):

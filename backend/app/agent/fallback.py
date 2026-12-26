@@ -220,7 +220,7 @@ def _reputation(
         else:
             trigger = inspection
             purpose = (
-                "Try another source because an earlier one gave no current result"
+                "Try another source after one without a current result"
                 if tried
                 else "Check for existing reports about this address"
             )

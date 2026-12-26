@@ -30,6 +30,13 @@ class Settings:
     virustotal_enabled: bool = False
     virustotal_api_key: str = field(default="", repr=False)
     virustotal_notice: str = ""
+    # Optional. A scan gives the same result without it.
+    gemini_enabled: bool = False
+    gemini_api_key: str = field(default="", repr=False)
+    gemini_model: str = ""
+    gemini_notice: str = ""
+    gemini_per_minute: int = 5
+    gemini_per_day: int = 100
 
     def __post_init__(self) -> None:
         if self.environment not in ENVIRONMENTS:
@@ -51,6 +58,7 @@ class Settings:
         if not 1 <= self.log_retention_days <= 7:
             raise ValueError("LOG_RETENTION_DAYS must be from 1 to 7")
         self._check_live()
+        self._check_gemini()
 
     @property
     def live(self) -> bool:
@@ -72,6 +80,22 @@ class Settings:
             raise ValueError("VT_ENABLED needs VIRUSTOTAL_API_KEY, VT_NOTICE and a DNS resolver")
         if not re.fullmatch(r"[\x21-\x7e]+", self.http_user_agent):
             raise ValueError("HTTP_USER_AGENT must be one plain product name")
+
+    def _check_gemini(self) -> None:
+        if not 1 <= self.gemini_per_minute <= self.gemini_per_day:
+            raise ValueError("GEMINI_PER_MINUTE and GEMINI_PER_DAY must be at least 1, in order")
+        if not self.gemini_enabled:
+            return
+        if self.fixture_scenario:
+            if self.gemini_api_key:
+                raise ValueError("FIXTURE_SCENARIO simulates the model. Leave GEMINI_API_KEY empty")
+            return
+        if not (self.live and self.gemini_api_key and self.gemini_notice):
+            raise ValueError(
+                "GEMINI_ENABLED needs GEMINI_API_KEY, GEMINI_NOTICE and a DNS resolver"
+            )
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", self.gemini_model):
+            raise ValueError("GEMINI_MODEL must be a plain model ID")
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
@@ -110,4 +134,10 @@ class Settings:
             virustotal_enabled=switch("VT_ENABLED"),
             virustotal_api_key=text("VIRUSTOTAL_API_KEY"),
             virustotal_notice=text("VT_NOTICE"),
+            gemini_enabled=switch("GEMINI_ENABLED"),
+            gemini_api_key=text("GEMINI_API_KEY"),
+            gemini_model=text("GEMINI_MODEL"),
+            gemini_notice=text("GEMINI_NOTICE"),
+            gemini_per_minute=int(text("GEMINI_PER_MINUTE", "5")),
+            gemini_per_day=int(text("GEMINI_PER_DAY", "100")),
         )

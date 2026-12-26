@@ -1,4 +1,6 @@
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -7,6 +9,7 @@ from pydantic import ValidationError
 from app.config import Settings
 from app.policy.loader import POLICY_DIR, Policy
 from app.security.destination import is_public_address
+from tests.conftest import SCENARIO
 
 FRD_POINTS = [5, 15, 10, 5, 15, 10, 10, 15, 5, 20, 10, 15, 15, 25, 20]
 
@@ -94,6 +97,40 @@ def test_live_checks_need_their_facts_recorded():
     assert build_registry(settings).for_check("reputation") and "'k'" not in repr(settings)
 
 
+GEMINI = {
+    "GEMINI_ENABLED": "true",
+    "GEMINI_API_KEY": "k3y",
+    "GEMINI_MODEL": "gemini-test",
+    "GEMINI_NOTICE": "n",
+}
+
+
+def test_the_model_is_an_explicit_choice():
+    from app.wiring import build_registry
+
+    assert build_registry(Settings.from_env(LIVE | GEMINI | {"GEMINI_ENABLED": ""})).planner is None
+    settings = Settings.from_env(LIVE | GEMINI | {"GEMINI_PER_DAY": "50"})
+    assert "k3y" not in repr(settings)
+    provider = build_registry(settings).planner.provider
+    assert (provider.quota.per_minute, provider.quota.per_day) == (5, 50)
+    assert (provider.data_scope, provider.simulated) == ("investigation_facts", False)
+    # Next to simulated checks the model is simulated too, and there is no key.
+    demo = {"APP_ENV": "test", "FIXTURE_SCENARIO": str(SCENARIO), "GEMINI_ENABLED": "true"}
+    planner = build_registry(Settings.from_env(demo)).planner
+    assert planner.provider.simulated and "Nothing leaves" in planner.provider.retention_notice
+    assert callable(planner.converse())
+
+
+def test_building_the_app_does_not_load_the_model_sdk():
+    """The API never asks the model, so it needs neither the time nor the memory for it."""
+    code = (
+        "import sys; from app.config import Settings; from app.main import create_app;"
+        f"create_app(Settings.from_env({LIVE | GEMINI | {'APP_ENV': 'test'}!r}));"
+        "sys.exit('google.genai' in sys.modules)"
+    )
+    assert subprocess.run([sys.executable, "-c", code]).returncode == 0  # noqa: S603
+
+
 @pytest.mark.parametrize(
     "change",
     [
@@ -113,6 +150,13 @@ def test_live_checks_need_their_facts_recorded():
         LIVE | {"VT_ENABLED": "true", "VT_NOTICE": "n"},
         LIVE | {"VT_ENABLED": "true", "VIRUSTOTAL_API_KEY": "k"},
         LIVE | {"VT_ENABLED": "yes"},
+        GEMINI,
+        LIVE | GEMINI | {"GEMINI_API_KEY": ""},
+        LIVE | GEMINI | {"GEMINI_NOTICE": ""},
+        LIVE | GEMINI | {"GEMINI_MODEL": ""},
+        LIVE | GEMINI | {"GEMINI_MODEL": "../other:generateContent"},
+        LIVE | GEMINI | {"GEMINI_PER_DAY": "0"},
+        GEMINI | {"APP_ENV": "test", "FIXTURE_SCENARIO": "x.json"},
         {"SECOND_REPUTATION_ENABLED": "true"},
         LIVE | {"HTTP_USER_AGENT": "a\r\nX: 1"},
     ],

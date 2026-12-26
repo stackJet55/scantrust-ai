@@ -78,20 +78,20 @@
         {
           "code": "allow_check",
           "text": "Scan again and allow the declined checks if you want them included.",
-          "masked_target": "www.example.com",
-          "evidence_ids": [
-            "ev-002"
-          ]
-        },
-        {
-          "code": "allow_check",
-          "text": "Scan again and allow the declined checks if you want them included.",
           "masked_target": "https://www.example.com/",
           "evidence_ids": [
             "ev-003",
             "ev-005",
             "ev-006",
             "ev-007"
+          ]
+        },
+        {
+          "code": "allow_check",
+          "text": "Scan again and allow the declined checks if you want them included.",
+          "masked_target": "www.example.com",
+          "evidence_ids": [
+            "ev-002"
           ]
         },
         {
@@ -759,7 +759,7 @@
           "trigger_evidence_ids": [
             "ev-001"
           ],
-          "purpose": "Try another source because an earlier one gave no current result",
+          "purpose": "Try another source after one without a current result",
           "attempt": 1,
           "status": "declined",
           "started_at": "2026-12-26T12:00:00Z",
@@ -778,7 +778,7 @@
           "trigger_evidence_ids": [
             "ev-001"
           ],
-          "purpose": "Try another source because an earlier one gave no current result",
+          "purpose": "Try another source after one without a current result",
           "attempt": 1,
           "status": "declined",
           "started_at": "2026-12-26T12:00:00Z",

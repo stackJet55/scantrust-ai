@@ -48,6 +48,11 @@
           "name": "reputation",
           "state": "unknown",
           "detail": "Simulated test data"
+        },
+        {
+          "name": "ai_planning",
+          "state": "unavailable",
+          "detail": "Switched off. Checks follow a fixed order"
         }
       ]
     }

@@ -7,7 +7,7 @@ from app.contracts.reports import Capability, Health
 from app.errors import documented
 from app.services.events import FAULTS
 from app.storage.repository import StorageUnavailable
-from app.tools.base import CheckTool
+from app.tools.base import ProviderInfo
 
 router = APIRouter(tags=["health"])
 RECENT = timedelta(minutes=15)
@@ -37,11 +37,23 @@ def health(request: Request) -> Health:
             detail="Pinned lists loaded" if complete else "Some rules cannot be assessed",
         ),
     ]
-    for check in CheckType:
-        if check not in (CheckType.LOCAL_INSPECTION, CheckType.AI_PLANNING):
-            state, detail = _check_health(service.registry.for_check(check), seen)
-            capabilities.append(Capability(name=check.value, state=state, detail=detail))
+    registry = service.registry
+    providers = {
+        check: [tool.provider for tool in registry.for_check(check)]
+        for check in CheckType
+        if check not in (CheckType.LOCAL_INSPECTION, CheckType.AI_PLANNING)
+    }
+    if registry.planner:
+        providers[CheckType.AI_PLANNING] = [registry.planner.provider]
+    for check, found in providers.items():
+        state, detail = _check_health(found, seen)
+        capabilities.append(Capability(name=check.value, state=state, detail=detail))
     impaired = any(c.state != "available" for c in capabilities)
+    if not registry.planner:  # a choice, not a fault, so it does not count
+        detail = "Switched off. Checks follow a fixed order"
+        capabilities.append(
+            Capability(name=CheckType.AI_PLANNING.value, state="unavailable", detail=detail)
+        )
     return Health(
         status="unavailable" if not stored else "degraded" if impaired else "available",
         service="qrshield-backend",
@@ -49,18 +61,18 @@ def health(request: Request) -> Health:
         # A scan can run from input to report. Capabilities say which checks it can use.
         investigation_ready=complete and stored,
         policy_version=service.policy.version,
-        fixture_mode=service.registry.simulated,
+        fixture_mode=registry.simulated,
         capabilities=capabilities,
     )
 
 
-def _check_health(tools: list[CheckTool], seen: dict[str, str | None]) -> tuple[str, str]:
+def _check_health(providers: list[ProviderInfo], seen: dict[str, str | None]) -> tuple[str, str]:
     """Configured is not the same as working, so nothing is called healthy before it answered."""
-    if not tools:
+    if not providers:
         return "unavailable", "No provider configured"
-    if any(t.provider.simulated for t in tools):
+    if any(p.simulated for p in providers):
         return "unknown", "Simulated test data"
-    codes = [seen[t.provider.provider_id] for t in tools if t.provider.provider_id in seen]
+    codes = [seen[p.provider_id] for p in providers if p.provider_id in seen]
     if not codes:
         return "unknown", "Not used recently"
     if any(code not in FAULTS for code in codes):

@@ -5,7 +5,23 @@ Status: implemented and tested with a fake model and a fake network, team approv
 
 Gemini can suggest which permitted follow-up check to run next. The application decides whether it
 runs. Gemini cannot remove a check, add a target, change a permission, or touch the score and the
-verdict. A scan without it asks the same questions in a fixed order.
+verdict. A scan without it asks the same questions in a fixed order and reaches the same result.
+
+## When it is asked
+
+It is off unless `GEMINI_ENABLED=true`. Then it is asked only if all of these are true:
+
+- The user allowed Gemini for a site of the scan.
+- The essential checks that may run now are done.
+- At least two permitted follow-ups are waiting. With one there is nothing to choose.
+- It was asked fewer than three times in this scan, and every answer so far was useful.
+
+After an error, a refusal, a timeout or an answer with nothing usable in it, the fixed order serves
+the rest of the scan. The same goes for a request that a crash interrupted. Requests are never
+repeated. Our own allowance is `GEMINI_PER_MINUTE` and `GEMINI_PER_DAY`, 5 and 100 unless changed.
+
+Every request is a step the user can see, with its reason and outcome. It is not evidence, so it
+never appears among sources, findings or missing checks.
 
 ## What it receives
 

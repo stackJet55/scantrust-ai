@@ -12,15 +12,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 import app.main
-from app.agent.context import Planner
-from app.agent.gemini import Conversation, connect
 from app.config import Settings
 from app.main import create_app
 from app.tools.base import ToolRegistry
 from app.tools.reputation.virustotal import VirusTotal
 from app.wiring import build_live_registry
 from tests.conftest import SCENARIO
-from tests.fake_model import INFO, FakeModel, one_at_a_time
+from tests.fake_model import FakeModel, one_at_a_time
 from tests.fake_network import PUBLIC, FakeNetwork, http
 from tests.helpers import Api, rule
 
@@ -32,6 +30,13 @@ SETTINGS = Settings(
     virustotal_enabled=True,
     virustotal_api_key="test-key",
     virustotal_notice="May keep the address.",
+)
+WITH_MODEL = replace(
+    SETTINGS,
+    gemini_enabled=True,
+    gemini_api_key="model-key",
+    gemini_model="test-model-id",
+    gemini_notice="May keep requests.",
 )
 
 
@@ -114,14 +119,11 @@ def live(clock, stores, network, monkeypatch):
 
     def build(*sources, model=False):
         client = network.client()
-        registry = build_live_registry(SETTINGS, network, client)
+        registry = build_live_registry(WITH_MODEL if model else SETTINGS, network, client)
         for name, key, group in sources:
             tool = VirusTotal(client, key, "notice")
             tool.provider = replace(tool.provider, provider_id=name, independence_group=group)
-            registry = ToolRegistry([*registry.all(), tool])
-        if model:
-            sdk = connect(client, "test-model-id", "model-key")
-            registry.planner = Planner(INFO, lambda: Conversation(sdk, "test-model-id").ask)
+            registry = ToolRegistry([*registry.all(), tool], registry.planner)
         monkeypatch.setattr(app.main, "build_registry", lambda settings: registry)
         application = create_app(SETTINGS, clock=clock, stores=stores)
         application.state.worker.sleep = lambda seconds: None
@@ -286,16 +288,28 @@ AGREED = {
     "destination-site": ["full address", *WHEN_AND_WHO],
     "rdap.nic.ly": ["registrable domain", *WHEN_AND_WHO],
     "virustotal": ["full address without the part after #", *WHEN_AND_WHO],
-    INFO.provider_id: list(INFO.fields),
+    "second": ["full address without the part after #", *WHEN_AND_WHO],
+    "gemini": [
+        "check results as codes, without addresses or names",
+        "age of a domain in days",
+        "open questions and allowed checks",
+        *WHEN_AND_WHO,
+    ],
 }
 BASIC = {"User-Agent", "Accept", "Accept-Encoding", "Connection"}
 
 
 @pytest.fixture
 def private_addresses(network):
-    responses = network.scenario["responses"]
-    responses[SECRET_SHORT.partition("#")[0]] = {"status": 301, "location": SECRET_FINAL}
-    responses[SECRET_FINAL.partition("#")[0]] = {"status": 200}
+    short, final = (address.partition("#")[0] for address in (SECRET_SHORT, SECRET_FINAL))
+    network.scenario["responses"] |= {
+        short: {"status": 301, "location": SECRET_FINAL},
+        final: {"status": 200},
+    }
+    network.lookups_by_key["test-key"] |= {
+        short: {"result": "no_match"},
+        final: {"result": "detection"},
+    }
 
 
 def received(network):
@@ -316,7 +330,7 @@ def lookup_line(address):
 
 def test_each_recipient_gets_what_was_agreed_and_no_more(live, network, private_addresses):
     """PR-01, PR-05, UI-05. No cookies, no referrer, and nobody learns about anyone else."""
-    service = live(model=True)
+    service = live(SECOND, model=True)
     preview = service.preview(SECRET_SHORT)
     offered = {o["provider_id"]: o["fields"] for o in preview["candidates"][0]["disclosures"]}
     assert offered == AGREED
@@ -332,10 +346,11 @@ def test_each_recipient_gets_what_was_agreed_and_no_more(live, network, private_
         "www.virustotal.com": [
             (lookup_line(SECRET_SHORT), BASIC | {"x-apikey"}, ""),
             (lookup_line(SECRET_FINAL), BASIC | {"x-apikey"}, ""),
+            (lookup_line(SECRET_FINAL), BASIC | {"x-apikey"}, ""),  # the second source
         ],
     }
     assert set(network.lookups) == {*sent, MODEL_HOST}  # the resolver sees names only
-    assert len(questions) > 1
+    assert len(questions) == 2  # one of them after the redirect to the second site
     for line, headers, body in questions:
         assert line == "POST /v1/models/test-model-id:generateContent HTTP/1.1"
         assert headers == BASIC | {"Content-Type", "Content-Length", "x-goog-api-key"}

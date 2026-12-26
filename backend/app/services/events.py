@@ -21,8 +21,8 @@ FAULTS = frozenset(
         "provider_rate_limited", "provider_response", "quota", "tool_error",
     }
 )  # fmt: skip
-# These say nothing about the provider, because it was never asked or never got to answer.
-UNINFORMATIVE = frozenset({"declined", "policy_blocked", "not_applicable"})
+# These say nothing about the provider: it was not asked, or its answer was not for us to use.
+UNINFORMATIVE = frozenset({"declined", "policy_blocked", "not_applicable", "rejected"})
 IGNORED_CODES = frozenset({"not_configured", "not_covered", "interrupted", "deadline"})
 
 

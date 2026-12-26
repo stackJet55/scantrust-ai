@@ -24,10 +24,16 @@ The interface is in `backend/app/agent/context.py`, and Gemini implements it in
 The model can change the order of follow-ups. It cannot drop one, add a target, widen a permission or
 delay an essential check. Its own wording is never shown, stored or logged.
 
+`backend/app/agent/advisor.py` decides when to ask and which answers count. Each request is an action
+of type `ai_planning` without evidence. When a suggestion is accepted, the reason shown to the user
+is our own sentence about the evidence the model cited, for example "because the link redirected
+there".
+
 ### Refusals
 
-Nothing runs for a refused call. The model gets the code with its next request, the log keeps the
-code, and the fixed order goes on. Examples are in `backend/tests/fixtures/model_replies.json`.
+Nothing runs for a refused call. The code goes to the diagnostics, which are kept for seven days. If
+other calls in the same reply were accepted, the model gets the code with its next request. If none
+was, it is not asked again. Examples are in `backend/tests/fixtures/model_replies.json`.
 
 | Code | Meaning |
 |---|---|

@@ -182,7 +182,12 @@ def test_without_providers_every_external_check_is_missing(make_record, referenc
 
 
 def trail(record):
-    return [(a.check, a.target_id, a.provider_id) for a in record.actions]
+    """The checks that ran, without the questions to the model."""
+    return [
+        (a.check, a.target_id, a.provider_id)
+        for a in record.actions
+        if a.check != CheckType.AI_PLANNING
+    ]
 
 
 def test_essential_checks_run_first(make_record, registry, references, clock):
@@ -196,15 +201,19 @@ def test_essential_checks_run_first(make_record, registry, references, clock):
     assert record.actions[4].purpose == "Seek independent confirmation of a detection"
 
 
-def test_open_questions_shrink_as_answers_arrive(make_record, registry, references, clock):
-    record, seen = make_record("https://www.example.org/conflict"), []
+def test_open_questions_shrink_as_answers_arrive(bench):
+    seen = []
 
-    def watch(context):
+    def first(context):
         seen.append(context.open_questions)
-        return []
+        return [context.menu[0]]
 
-    run(record, registry, references, clock, proposer=watch)
-    assert seen == [("corroboration", "registration"), ("registration",)]
+    bench.scan(planner(first))
+    assert seen == [
+        ("corroboration", "registration", "reputation"),
+        ("registration", "reputation"),
+        ("registration", "reputation"),
+    ]
 
 
 def test_a_proposer_can_reorder_follow_ups_only(make_record, registry, references, clock):
@@ -217,7 +226,7 @@ def test_a_proposer_can_reorder_follow_ups_only(make_record, registry, reference
     record = run(make_record(url), registry, references, clock, proposer=registration_first)
     assert set(trail(record)) == set(trail(plain))
     assert trail(record)[:4] == trail(plain)[:4]
-    assert record.actions[4].purpose == "Find the age of the domain (R-08, R-09)"
+    assert record.actions[5].purpose == "Find the age of the domain (R-08, R-09)"
     assert "words of the model" not in record.model_dump_json()
     assert record.report.verdict == plain.report.verdict and record.report.score.raw == 25
 
@@ -267,18 +276,77 @@ def test_the_proposer_sees_no_addresses(make_record, registry, references, clock
         assert text not in "".join(seen)
 
 
-def test_only_permitted_checks_are_offered_to_the_proposer(
-    make_record, registry, references, clock
-):
-    record, seen = make_record("https://www.example.org/conflict"), []
-    for consent in record.consents:
-        if consent.provider_id == "fixture-registration":
-            consent.decision = "deny"
+def test_only_permitted_checks_are_offered_to_the_proposer(bench):
+    seen = []
+    deny = {("fixture-registration", site) for site in ("bit.ly", "example.org")}
+    record = bench.scan(planner(lambda view: seen.extend(view.menu) or []), deny=deny)
+    assert {p.check for p in seen} == {CheckType.REPUTATION}
+    declined = by_check(record, CheckType.REGISTRATION)
+    assert {a.status for a in declined} == {CheckStatus.DECLINED}
 
-    def watch(context):
-        seen.extend(p.check for p in context.menu)
-        return []
 
-    run(record, registry, references, clock, proposer=watch)
-    assert set(seen) == {CheckType.REPUTATION}
-    assert by_check(record, CheckType.REGISTRATION)[0].status == CheckStatus.DECLINED
+def test_the_model_is_asked_only_when_there_is_a_choice(bench):
+    seen = []
+    model = planner(lambda view: seen.append(view) or [])
+    record = bench.scan(model, url="https://www.example.com/", more=())
+    assert seen == [] and by_check(record, CheckType.AI_PLANNING) == []
+    assert by_check(record, CheckType.REGISTRATION)[0].status == CheckStatus.COMPLETED
+
+
+AGE = "Find the age of the domain (R-08, R-09)"
+
+
+@pytest.mark.parametrize(
+    ("target", "evidence", "purpose"),
+    [
+        ("tgt-006", "ev-004", f"{AGE}, because the link redirected there"),
+        ("tgt-003", "ev-004", AGE),  # the same redirect, seen from the site it leaves
+        ("tgt-003", "ev-001", f"{AGE}, because the address has warning signs"),
+        ("tgt-006", "ev-009", f"{AGE}, because an address there was reported as harmful"),
+        ("tgt-004", "ev-009", "Seek independent confirmation of a detection"),
+    ],
+)
+def test_the_reason_comes_from_the_cited_evidence(bench, target, evidence, purpose):
+    """AG-02, AG-07. The user reads our sentence about the evidence, never the model's words."""
+
+    def choose(view):
+        option = next(p for p in view.menu if p.target_id == target)
+        return [replace(option, trigger_evidence_ids=(evidence,), purpose="words of the model")]
+
+    record = bench.scan(planner(choose))
+    asked = record.actions.index(by_check(record, CheckType.AI_PLANNING)[0])
+    chosen = record.actions[asked + 1]
+    assert (chosen.target_id, chosen.trigger_evidence_ids) == (target, [evidence])
+    assert chosen.purpose == purpose
+
+
+@pytest.mark.parametrize(
+    ("known", "because"),
+    [(True, "of the age of its domain"), (False, "the age of its domain is unknown")],
+)
+def test_a_domain_age_can_be_the_reason_for_the_next_check(bench, known, because):
+    if not known:
+        bench.tools[0].scenario.registration.pop("bit.ly")
+
+    def choose(view):
+        first = [p for p in view.menu if p.target_id == "tgt-003"]
+        if first:
+            return first
+        age = next(f for f in view.facts if f.target_id == "tgt-003")
+        lookup = next(p for p in view.menu if p.target_id == "tgt-001")
+        return [replace(lookup, trigger_evidence_ids=(age.evidence_id,))]
+
+    record = bench.scan(planner(choose))
+    lookup = next(a for a in by_check(record, CheckType.REPUTATION) if a.target_id == "tgt-001")
+    assert lookup.purpose == f"Check for existing reports about this address, because {because}"
+
+
+def test_an_invalid_certificate_can_be_the_reason(bench):
+    def choose(view):
+        failed = next(f for f in view.facts if f.result == "invalid_certificate")
+        age = next(p for p in view.menu if p.check == CheckType.REGISTRATION)
+        return [replace(age, trigger_evidence_ids=(failed.evidence_id,))]
+
+    record = bench.scan(planner(choose), url="http://www.example.com/upgrade", more=())
+    age = by_check(record, CheckType.REGISTRATION)[0]
+    assert age.purpose == f"{AGE}, because its certificate is not valid"

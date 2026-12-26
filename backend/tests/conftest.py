@@ -94,12 +94,18 @@ class Bench:
     def scan(self, model=None, url=SHORT, more=(FINAL,), deny=(), **stores):
         """Every permission is given except the (provider, site) pairs in `deny`."""
         self.ran.clear()
+        self.events = stores.setdefault("events", InMemoryEvents())
         registry = ToolRegistry(self.tools, model)
         record = started_record(
             registry, self.references, self.policy, self.clock, url, *more, deny=deny
         )
         Orchestrator(registry, self.references, self.clock, lambda r: None, **stores).run(record)
         return record
+
+    @property
+    def refused(self) -> list[str | None]:
+        """Why the model's proposals were refused, in the last scan."""
+        return [e.code for e in self.events.events if e.outcome == "rejected"]
 
 
 @pytest.fixture

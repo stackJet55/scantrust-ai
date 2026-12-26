@@ -351,8 +351,9 @@ def _guidance(
             GuidanceItem(code=code, text=_NEXT_STEPS[code], masked_target=masked),
         )
         entry.evidence_ids.append(item.evidence_id)
-    order = list(GuidanceCode)
-    return sorted(items.values(), key=lambda i: (order.index(i.code), i.evidence_ids))
+    # Targets are numbered as the trail finds them, so the order of the checks does not matter.
+    order, found = list(GuidanceCode), [t.masked for t in record.targets]
+    return sorted(items.values(), key=lambda i: (order.index(i.code), found.index(i.masked_target)))
 
 
 def _accessibility(chain: Chain) -> Accessibility:
