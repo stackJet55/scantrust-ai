@@ -1,0 +1,80 @@
+@import "tailwindcss";
+@import "@fontsource-variable/atkinson-hyperlegible-next/wght.css";
+
+@theme {
+  --font-sans: "Atkinson Hyperlegible Next Variable", system-ui, sans-serif;
+
+  --color-ink: #1a1f5c;
+  --color-ink-deep: #11153f;
+  --color-paper: #ffffff;
+  --color-mist: #edf0fa;
+  --color-line: #bfc6e4;
+  --color-quiet: #51587f;
+  --color-tape: #ffcf33;
+
+  /* Verdict bands. Words and a symbol always carry the same meaning. */
+  --color-risk: #a50f35;
+  --color-unknown: #474d6b;
+  --color-calm: #0b5b61;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-paper text-ink-deep font-sans text-[1.0625rem] leading-relaxed;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 3px;
+  }
+  .on-dark :focus-visible {
+    outline-color: var(--color-tape);
+  }
+  [tabindex="-1"]:focus {
+    outline: none;
+  }
+  button:not(:disabled),
+  summary,
+  label[for] {
+    cursor: pointer;
+  }
+}
+
+/* A new screen ignores the pointer briefly, so the second half of a double click cannot press
+   whatever just appeared under it, such as a permission or a delete button. */
+@keyframes settle {
+  from,
+  99% {
+    pointer-events: none;
+  }
+}
+main,
+.settle {
+  animation: settle 500ms;
+}
+
+/* Reading the code while a scan runs: squares fill in turn, like a symbol being decoded. */
+@keyframes module {
+  0%,
+  100% {
+    opacity: 0.15;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+.module-scan {
+  animation: module 1.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .module-scan {
+    animation: none;
+  }
+}
