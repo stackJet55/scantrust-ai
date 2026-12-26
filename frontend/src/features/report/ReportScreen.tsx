@@ -4,6 +4,7 @@ import { Details } from "./Details";
 import { Findings, NotChecked } from "./Findings";
 import { Route } from "./Route";
 import type { Report } from "@/api/types";
+import { Address } from "@/components/Address";
 import { ModuleMark } from "@/components/ModuleMark";
 import { ScreenTitle } from "@/components/ScreenTitle";
 import { Button } from "@/components/ui/button";
@@ -16,6 +17,33 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       <h2 className="text-2xl leading-tight font-bold">{title}</h2>
       <div className="min-w-0">{children}</div>
     </section>
+  );
+}
+
+/** The backend's advice beyond the verdict's own, told once with every address it concerns. */
+function NextSteps({ report }: { report: Report }) {
+  const steps = new Map<string, string[]>();
+  for (const { code, text, masked_target } of report.guidance) {
+    if (code !== "verdict") steps.set(text, [...(steps.get(text) ?? []), masked_target]);
+  }
+  if (steps.size === 0) return null;
+  return (
+    <Section title="What to do next">
+      <ul className="max-w-[70ch] space-y-4">
+        {[...steps].map(([text, addresses]) => (
+          <li key={text}>
+            <p className="font-semibold">{text}</p>
+            <ul className="mt-1 space-y-1">
+              {addresses.map((address) => (
+                <li key={address}>
+                  <Address className="text-quiet" address={address} />
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
+    </Section>
   );
 }
 
@@ -60,6 +88,7 @@ export function ReportScreen({ report, providers, onRestart }: Props) {
           )}
           <p className="text-quiet">Checked {formatTime(report.analysis_time)}</p>
         </div>
+        <NextSteps report={report} />
         <Section title="Where it goes">
           <Route report={report} />
         </Section>

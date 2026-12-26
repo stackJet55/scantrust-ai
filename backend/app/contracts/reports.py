@@ -112,6 +112,23 @@ class Finding(Contract):
     evidence_ids: list[str] = []
 
 
+class GuidanceCode(StrEnum):
+    VERDICT = "verdict"
+    INVALID_CERTIFICATE = "invalid_certificate"
+    BLOCKED_DESTINATION = "blocked_destination"
+    ALLOW_CHECK = "allow_check"
+    TRY_LATER = "try_later"
+
+
+class GuidanceItem(Contract):
+    """One next step for one address. Listed in the order a person should read them."""
+
+    code: GuidanceCode
+    text: str
+    masked_target: str
+    evidence_ids: list[str] = []
+
+
 class RedirectHop(Contract):
     index: int
     source: TargetView
@@ -171,6 +188,9 @@ class Report(Contract):
     accessibility: Accessibility
     policy_blocks: list[MissingCheck]
 
+    guidance: list[GuidanceItem] = Field(
+        default=[], description="The verdict's advice first, then steps that would close gaps"
+    )
     findings: list[Finding]
     rules: list[RuleOutcome]
     not_assessed_rules: list[str]

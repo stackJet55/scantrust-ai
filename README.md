@@ -16,13 +16,14 @@ report based on what it found. The report always shows:
 
 ## Status
 
-**Phase 1 (v0.1.0): the backend works offline, from input to report.** QR decoding, URL
-parsing, all 15 policy rules, coverage, verdicts, consent and the full API are real. DNS,
-destination contact, registration and reputation are simulated by test fixtures. Live checks
-arrive in Phase 2 and Gemini in Phase 3.
+**Phase 2 code is complete and not yet deployed.** The backend now has a private PostgreSQL store,
+a separate worker, and real DNS, destination, domain registration and VirusTotal checks. All of it
+is tested offline against controlled answers. Live checks stay switched off until the team records
+the providers and approves them. What is tested and what is still open is listed in
+[docs/phase-2-verification.md](docs/phase-2-verification.md).
 
-**The web app covers the whole flow against that backend:** input, permissions, progress and
-report. Hosted uploads (`POST /uploads`) wait for the Phase 2 backend.
+**The web app covers the whole flow:** input, permissions, progress and report. With the
+example settings, the backend runs simulated checks for demos. Gemini and deployment are Phase 3.
 
 The functional reference is [FRD Draft 1.1](docs/requirements/FRD-Draft-1.1.txt) with policy
 P1.1. Team approval is still pending.
@@ -45,6 +46,8 @@ Open http://localhost:8000/docs. Call `POST /api/v1/sessions`, then paste the to
 | Tests, fully offline | `uv run pytest` |
 | Lint and format | `uv run ruff check . && uv run ruff format .` |
 | Regenerate the API schema and examples | `uv run python -m scripts.export_contract` |
+| Run a separate worker (needs PostgreSQL) | `uv run --env-file .env python -m app.worker` |
+| Check an applied database schema | `uv run python -m scripts.check_database` |
 | Make demo QR images | `uv run python -m scripts.make_demo_qr` |
 
 ## Run the web app
@@ -79,7 +82,7 @@ scantrust-ai/
 ├── .github/workflows/      # Backend and frontend CI
 ├── docs/                   # FRD, architecture, roadmap and team guides
 │   └── api/                # Generated OpenAPI schema, example responses, demo.http
-├── infra/                  # Deployment notes
+├── infra/database/         # Private PostgreSQL schema, applied by hand
 ├── frontend/
 │   ├── src/api/            # Typed client and session handling
 │   ├── src/features/       # Input, permissions, progress, report
@@ -89,13 +92,13 @@ scantrust-ai/
 └── backend/
     ├── app/
     │   ├── main.py         # create_app()
-    │   ├── worker.py       # Resume one investigation by ID
+    │   ├── worker.py       # Run queued investigations, inline or as its own process
     │   ├── api/            # Routes
     │   ├── contracts/      # Shared Pydantic types. records.py is private
-    │   ├── services/       # Sessions, state machine, consent, dispatch
-    │   ├── storage/        # Repository interface, in-memory version, expiry
-    │   ├── security/       # Masking and public-address rules
-    │   ├── tools/          # QR, URLs, the check interface, simulated checks
+    │   ├── services/       # Sessions, state machine, consent, dispatch, quotas, diagnostics
+    │   ├── storage/        # Repository interface, in-memory and PostgreSQL versions, expiry
+    │   ├── security/       # Masking, address rules, named resolver, outbound transport
+    │   ├── tools/          # QR, URLs, the check interface, live and simulated checks
     │   ├── agent/          # Check catalogue, validator, planner, orchestrator
     │   ├── engine/         # Rules, score, coverage, verdict, report
     │   └── policy/         # P1.1.json and pinned reference data
@@ -143,7 +146,8 @@ LangChain/LangGraph, multiple agents, and permanent scan history.
 | POST   | `/investigations/{id}/cancel` | Stop and keep finished checks |
 | DELETE | `/investigations/{id}` | Delete the scan and its preview |
 
-`POST /uploads` for hosted images arrives in Phase 2.
+There is no `POST /uploads` yet: storing QR images needs a team decision
+([0001](docs/decisions/0001-hosted-storage.md)).
 
 ## Security principles
 
@@ -153,7 +157,7 @@ LangChain/LangGraph, multiple agents, and permanent scan history.
   are treated as untrusted.
 - Raw QR images are never stored and never sent to Gemini.
 - Session tokens are stored only as hashes, and every query checks session ownership.
-- CORS is not authentication: the Function URL is protected by an access code and rate limits.
+- CORS is not authentication: every private route needs a session token.
 - Secrets live only in the backend environment. Never put them in `VITE_*` variables or commit `.env`.
 
 ## Team
@@ -175,9 +179,8 @@ cp backend/.env.example  backend/.env
 
 ## Next steps
 
-Phase 2 replaces the simulated checks with real ones behind `CheckTool`
-(`backend/app/tools/base.py`), and the in-memory store with PostgreSQL behind `Repository`
-(`backend/app/storage/repository.py`).
+Record and approve the providers, set up the hosted database and a staging worker, then tag v0.2.0.
+Phase 3 adds Gemini behind the proposer interface in `backend/app/agent/context.py`.
 
 ## Collaboration
 

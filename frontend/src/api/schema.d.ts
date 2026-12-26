@@ -554,6 +554,27 @@ export interface components {
          * @enum {string}
          */
         FindingKind: "corroborated_detection" | "unresolved_detection" | "rule_match" | "historical_detection" | "source_unavailable";
+        /**
+         * GuidanceCode
+         * @enum {string}
+         */
+        GuidanceCode: "verdict" | "invalid_certificate" | "blocked_destination" | "allow_check" | "try_later";
+        /**
+         * GuidanceItem
+         * @description One next step for one address. Listed in the order a person should read them.
+         */
+        GuidanceItem: {
+            code: components["schemas"]["GuidanceCode"];
+            /** Text */
+            text: string;
+            /** Masked Target */
+            masked_target: string;
+            /**
+             * Evidence Ids
+             * @default []
+             */
+            evidence_ids: string[];
+        };
         /** Health */
         Health: {
             /**
@@ -801,6 +822,12 @@ export interface components {
             accessibility: components["schemas"]["Accessibility"];
             /** Policy Blocks */
             policy_blocks: components["schemas"]["MissingCheck"][];
+            /**
+             * Guidance
+             * @description The verdict's advice first, then steps that would close gaps
+             * @default []
+             */
+            guidance: components["schemas"]["GuidanceItem"][];
             /** Findings */
             findings: components["schemas"]["Finding"][];
             /** Rules */

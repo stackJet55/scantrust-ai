@@ -82,6 +82,14 @@
         "status_code": 200
       },
       "policy_blocks": [],
+      "guidance": [
+        {
+          "code": "verdict",
+          "text": "Completed checks found no strong warning. Safety remains unverified.",
+          "masked_target": "https://www.example.com/",
+          "evidence_ids": []
+        }
+      ],
       "findings": [],
       "rules": [
         {

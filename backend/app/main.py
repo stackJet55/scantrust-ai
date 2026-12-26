@@ -16,7 +16,7 @@ from app.services.lifecycle import Lifecycle, new_id
 from app.wiring import Stores, build_registry, build_stores, make_worker, utc_now
 
 API_PREFIX = "/api/v1"
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 
 
 def create_app(

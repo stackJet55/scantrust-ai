@@ -18,6 +18,8 @@ from app.contracts.reports import (
     Coverage,
     Finding,
     FindingKind,
+    GuidanceCode,
+    GuidanceItem,
     InvestigationStatus,
     MissingCheck,
     Question,
@@ -28,6 +30,7 @@ from app.contracts.reports import (
     RuleStatus,
     Score,
     StopReason,
+    VerdictDecision,
 )
 from app.engine.coverage import assess_coverage
 from app.engine.facts import (
@@ -41,6 +44,7 @@ from app.engine.facts import (
 )
 from app.engine.scoring import calculate_score, evaluate_rules
 from app.engine.verdict import decide_verdict
+from app.services.events import FAULTS
 
 log = logging.getLogger(__name__)
 
@@ -110,6 +114,13 @@ def build_report(record: InvestigationRecord, now: datetime, stop: StopReason) -
         return view(record.target(target_id)) if target_id else None
 
     simulated = any(e.simulated for e in evidence)
+    decision = decide_verdict(
+        has_corroborated=bool(detections.corroborated),
+        has_unresolved=bool(detections.unresolved),
+        score=score,
+        coverage=coverage,
+        policy=policy,
+    )
     return Report(
         report_id="rpt-" + record.investigation_id.removeprefix("inv-"),
         investigation_id=record.investigation_id,
@@ -119,13 +130,7 @@ def build_report(record: InvestigationRecord, now: datetime, stop: StopReason) -
         interrupted=stop == StopReason.CANCELLED,
         stop_reason=stop,
         contains_simulated_evidence=simulated,
-        verdict=decide_verdict(
-            has_corroborated=bool(detections.corroborated),
-            has_unresolved=bool(detections.unresolved),
-            score=score,
-            coverage=coverage,
-            policy=policy,
-        ),
+        verdict=decision,
         score=score,
         coverage=coverage,
         original=view(record.target(record.selected_target_id)),
@@ -144,6 +149,7 @@ def build_report(record: InvestigationRecord, now: datetime, stop: StopReason) -
         resolution=chain.reason,
         accessibility=_accessibility(chain),
         policy_blocks=[m for m in missing if m.status == CheckStatus.POLICY_BLOCKED],
+        guidance=_guidance(record, evidence, chain, decision),
         findings=_findings(record, evidence, rules, detections),
         rules=rules,
         not_assessed_rules=[r.rule_id for r in rules if r.status == RuleStatus.NOT_ASSESSED],
@@ -267,32 +273,86 @@ def _findings(
                     evidence_ids=[e for h in hits for e in h.evidence_ids],
                 )
             )
-    for item in detections.historical:
-        findings.append(
-            Finding(
-                kind=FindingKind.HISTORICAL_DETECTION,
-                title="Older report, not counted",
-                explanation="This detection is too old to affect the score or the verdict.",
-                masked_targets=[record.target(item.target_id).masked],
-                sources=[item.source],
-                evidence_ids=[item.evidence_id],
-            )
+    merged: dict[tuple, Finding] = {}
+    old = "This detection is too old to affect the score or the verdict."
+    notes = [
+        (FindingKind.HISTORICAL_DETECTION, "Older report, not counted", old, item)
+        for item in detections.historical
+    ]
+    notes += [
+        (
+            FindingKind.SOURCE_UNAVAILABLE,
+            f"Check not completed: {item.check.replace('_', ' ')}",
+            item.reason,
+            item,
         )
-    for item in _failures(evidence):
-        findings.append(
-            Finding(
-                kind=FindingKind.SOURCE_UNAVAILABLE,
-                title=f"Check not completed: {item.check.replace('_', ' ')}",
-                explanation=item.reason,
-                masked_targets=[record.target(item.target_id).masked],
-                sources=[item.source],
-                evidence_ids=[item.evidence_id],
-            )
+        for item in _failures(evidence)
+    ]
+    for kind, title, explanation, item in notes:
+        # The same news about the same address is told once, naming every source.
+        masked = record.target(item.target_id).masked
+        finding = merged.setdefault(
+            (kind, title, explanation, masked),
+            Finding(kind=kind, title=title, explanation=explanation, masked_targets=[masked]),
         )
+        finding.sources = sorted({*finding.sources, item.source})
+        finding.evidence_ids.append(item.evidence_id)
+    findings += merged.values()
     findings.sort(
         key=lambda f: (_ORDER.index(f.kind), -f.contribution, f.rule_id or "", f.evidence_ids)
     )
     return findings
+
+
+_NEXT_STEPS = {
+    GuidanceCode.INVALID_CERTIFICATE: "Do not type anything on this site. Its certificate is not "
+    "valid, so someone else could be answering in its place.",
+    GuidanceCode.BLOCKED_DESTINATION: "Do not open this address. It points somewhere a public "
+    "website would not be, so it was not contacted.",
+    GuidanceCode.ALLOW_CHECK: "Scan again and allow the declined checks if you want them included.",
+    GuidanceCode.TRY_LATER: "Scan again later. A source did not answer, or has no requests left.",
+}
+_TEMPORARY = {CheckStatus.TIMED_OUT, CheckStatus.QUOTA_EXHAUSTED}
+
+
+def _next_step(item: Evidence) -> GuidanceCode | None:
+    if isinstance(item.value, CertificateResult) and not item.value.valid:
+        return GuidanceCode.INVALID_CERTIFICATE
+    if item.value is not None:
+        return None
+    if item.status == CheckStatus.POLICY_BLOCKED:
+        return GuidanceCode.BLOCKED_DESTINATION
+    if item.status == CheckStatus.DECLINED:
+        return GuidanceCode.ALLOW_CHECK
+    if item.status in _TEMPORARY or item.reason_code in FAULTS:
+        return GuidanceCode.TRY_LATER
+    return None
+
+
+def _guidance(
+    record: InvestigationRecord, evidence: list[Evidence], chain: Chain, decision: VerdictDecision
+) -> list[GuidanceItem]:
+    """One entry per kind of advice and address, however many observations support it."""
+    subject = record.target(chain.final_id or chain.last_confirmed_id or record.selected_target_id)
+    items = {
+        (GuidanceCode.VERDICT, subject.masked): GuidanceItem(
+            code=GuidanceCode.VERDICT, text=decision.guidance, masked_target=subject.masked
+        )
+    }
+    # A failure that a retry or another attempt made good needs no advice.
+    failed = {e.evidence_id for e in _failures(evidence)}
+    for item in evidence:
+        code = _next_step(item)
+        if code is None or (item.value is None and item.evidence_id not in failed):
+            continue
+        masked = record.target(item.target_id).masked
+        entry = items.setdefault(
+            (code, masked),
+            GuidanceItem(code=code, text=_NEXT_STEPS[code], masked_target=masked),
+        )
+        entry.evidence_ids.append(item.evidence_id)
+    order = list(GuidanceCode)
+    return sorted(items.values(), key=lambda i: (order.index(i.code), i.evidence_ids))
 
 
 def _accessibility(chain: Chain) -> Accessibility:

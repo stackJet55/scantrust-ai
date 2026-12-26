@@ -4,6 +4,7 @@ import socket
 import ssl
 import threading
 from collections.abc import Callable
+from functools import lru_cache
 
 import trustme
 
@@ -11,6 +12,8 @@ from app.security.resolver import LookupFailed
 from app.security.transport import SafeClient
 
 PUBLIC = "93.184.215.14"
+AUTHORITY = trustme.CA()  # creating one is slow, and tests never change it
+_issue = lru_cache(AUTHORITY.issue_cert)
 
 
 def http(status: int, headers: dict[str, str] | None = None, body: bytes = b"") -> bytes:
@@ -30,8 +33,8 @@ class FakeNetwork:
         self.lookups: list[str] = []
         self.requests: list[bytes] = []
         self.peer: str | None = None
-        self.authority = trustme.CA()
-        self.certificate: Callable[[str], trustme.LeafCert] = self.authority.issue_cert
+        self.authority = AUTHORITY
+        self.certificate: Callable[[str], trustme.LeafCert] = _issue
         self._last_host = ""
 
     # Resolver
@@ -76,6 +79,6 @@ class FakeNetwork:
             connection.close()
 
     def client(self, **kwargs) -> SafeClient:
-        context = ssl.create_default_context()
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)  # the same checks, one authority
         self.authority.configure_trust(context)
         return SafeClient(self, dial=self.dial, ssl_context=context, **kwargs)

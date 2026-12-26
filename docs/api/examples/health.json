@@ -9,7 +9,7 @@
     "body": {
       "status": "degraded",
       "service": "qrshield-backend",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "investigation_ready": true,
       "policy_version": "P1.1",
       "fixture_mode": true,

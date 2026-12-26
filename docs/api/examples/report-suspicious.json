@@ -103,6 +103,14 @@
         "status_code": 200
       },
       "policy_blocks": [],
+      "guidance": [
+        {
+          "code": "verdict",
+          "text": "Verify the destination through a trusted channel before proceeding.",
+          "masked_target": "https://www.example.org/scholarship",
+          "evidence_ids": []
+        }
+      ],
       "findings": [
         {
           "kind": "unresolved_detection",

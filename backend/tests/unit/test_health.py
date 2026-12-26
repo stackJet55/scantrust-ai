@@ -12,7 +12,7 @@ def test_health_reports_service_identity_and_missing_providers():
     health = response.json()
     assert health["status"] == "degraded"
     assert health["service"] == "qrshield-backend"
-    assert health["version"] == "0.1.0"
+    assert health["version"] == "0.2.0"
     assert health["investigation_ready"] is True
     assert health["fixture_mode"] is False
     states = {c["name"]: c["state"] for c in health["capabilities"]}
