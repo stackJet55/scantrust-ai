@@ -1,8 +1,11 @@
 """Run one investigation: propose, validate, check permission, execute, reassess."""
 
+import hashlib
 import logging
+import random
+import time
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from app.agent.context import Proposer, planning_context
 from app.agent.fallback import plan
@@ -23,7 +26,9 @@ from app.engine.facts import build_chain
 from app.engine.report import finalize
 from app.policy.references import References
 from app.services.consent import disclosure_for, options_for, permission
-from app.storage.repository import RecordGone, StaleWrite
+from app.services.events import Event, EventLog, InMemoryEvents, record_safely
+from app.services.quotas import InMemoryQuotas, QuotaStore
+from app.storage.repository import RecordGone, StaleWrite, StorageUnavailable
 from app.tools.base import CheckTool, Observation, ToolContext, ToolRegistry
 from app.tools.targets import TargetBook
 from app.tools.urls import inspect_url, parse_url
@@ -43,18 +48,25 @@ class Orchestrator:
         clock: Callable[[], datetime],
         save: Callable[[InvestigationRecord], None],
         proposer: Proposer | None = None,
+        quotas: QuotaStore | None = None,
+        events: EventLog | None = None,
+        sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self._registry = registry
         self._references = references
         self._clock = clock
         self._save = save
         self._proposer = proposer
+        self._quotas = quotas or InMemoryQuotas()
+        self._events = events or InMemoryEvents()
+        self._sleep = sleep
 
     def run(self, record: InvestigationRecord) -> None:
         """Continue until the investigation finishes or needs a new permission."""
         try:
+            self._close_interrupted(record)
             stop = self._loop(record)
-        except (StaleWrite, RecordGone):
+        except (StaleWrite, RecordGone, StorageUnavailable):
             raise
         except Exception as error:
             # Keep what was collected. The type alone is logged, since text may hold a URL.
@@ -66,6 +78,17 @@ class Orchestrator:
         if stop is not None:
             finalize(record, self._clock(), stop)
             self._save(record)
+
+    def _close_interrupted(self, record: InvestigationRecord) -> None:
+        """After a crash nobody knows whether the request went out, so it is not sent again."""
+        for action in [a for a in record.actions if a.status == CheckStatus.RUNNING]:
+            observation = Observation(
+                CheckStatus.UNAVAILABLE,
+                "The check was interrupted, so its result is unknown.",
+                self._clock(),
+                reason_code="interrupted",
+            )
+            self._close(record, action, [observation], None, source=action.provider_id)
 
     def _loop(self, record: InvestigationRecord) -> StopReason | None:
         while True:
@@ -211,7 +234,19 @@ class Orchestrator:
             if remaining <= 0:
                 return
             action = self._open(record, proposal, attempt)
-            self._save(record)
+            self._save(record)  # also proves the scan is still wanted and still ours
+            quota, reservation = tool.provider.quota, _reservation(action)
+            if quota and not self._quotas.reserve(
+                tool.provider.provider_id, quota, reservation, self._clock()
+            ):
+                spent = Observation(
+                    CheckStatus.QUOTA_EXHAUSTED,
+                    "The allowance for this source is used up for now.",
+                    self._clock(),
+                    reason_code="quota",
+                )
+                self._close(record, action, [spent], tool)
+                return
             known = len(record.targets)
             book = TargetBook(record.targets, record.policy, self._references)
             context = ToolContext(
@@ -235,6 +270,10 @@ class Orchestrator:
                     )
                 ]
             finished = self._clock()
+            if quota:
+                self._quotas.settle(reservation)
+                for until in filter(None, (o.blocked_until for o in observations)):
+                    self._quotas.block(tool.provider.provider_id, quota, until, finished)
             if finished >= record.deadline_at:
                 # Too late to count. Drop anything it discovered as well.
                 del record.targets[known:]
@@ -249,6 +288,12 @@ class Orchestrator:
             self._close(record, action, observations, tool)
             if not any(o.transient for o in observations):
                 return
+            if attempt == limits.max_attempts:
+                return
+            pause = random.uniform(0.25, 0.5)  # noqa: S311 - spreads retries, not a secret
+            if finished + timedelta(seconds=pause) >= record.deadline_at:
+                return
+            self._sleep(pause)
 
     def _inspect(self, record: InvestigationRecord, target: Target) -> Observation:
         now = self._clock()
@@ -324,6 +369,25 @@ class Orchestrator:
             action.status.value, (action.ended_at - action.started_at).total_seconds(),
             record.policy.version,
         )  # fmt: skip
+        event = Event(
+            action.ended_at,
+            action.status.value,
+            observations[-1].reason_code,
+            investigation_id=record.investigation_id,
+            action_id=action.action_id,
+            policy_version=record.policy.version,
+            check=action.check.value,
+            provider=action.provider_id,
+            attempt=action.attempt,
+            duration_ms=int((action.ended_at - action.started_at).total_seconds() * 1000),
+        )
+        record_safely(self._events, event)
         if action.ended_at < record.deadline_at:
             self._save(record)
         # Otherwise the loop stops here, and the final report is saved with this result.
+
+
+def _reservation(action: Action) -> str:
+    """Unique per attempt. Hashed, because the counters outlive the scan."""
+    identity = f"{action.investigation_id}:{action.action_id}"
+    return hashlib.sha256(identity.encode()).hexdigest()

@@ -10,7 +10,10 @@ from app.config import Settings
 from app.main import create_app
 from app.policy.loader import load_policy
 from app.policy.references import default_references
+from app.services.events import InMemoryEvents
+from app.services.quotas import InMemoryQuotas
 from app.storage.repository import InMemoryRepository
+from app.wiring import Stores
 from tests.helpers import Api
 
 SCENARIO = Path(__file__).parent / "fixtures" / "scenarios" / "demo.json"
@@ -100,8 +103,19 @@ def repository(request):
 
 
 @pytest.fixture
-def app(clock, repository):
-    return create_app(Settings("test", SCENARIO), clock=clock, repository=repository)
+def stores(repository, request):
+    """The quota and event stores that belong with the repository under test."""
+    if isinstance(repository, InMemoryRepository):
+        return Stores(repository, InMemoryQuotas(), InMemoryEvents())
+    from app.storage.postgres import PostgresEvents, PostgresQuotas
+
+    database = request.getfixturevalue("database")
+    return Stores(repository, PostgresQuotas(database), PostgresEvents(database))
+
+
+@pytest.fixture
+def app(clock, stores):
+    return create_app(Settings("test", SCENARIO), clock=clock, stores=stores)
 
 
 @pytest.fixture

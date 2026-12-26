@@ -1,4 +1,4 @@
-"""Hand an investigation to a worker. Phase 2 replaces this with an asynchronous invoke."""
+"""Hand a stored investigation to a worker."""
 
 from typing import Protocol
 
@@ -19,3 +19,10 @@ class LocalDispatcher:
 
     def dispatch(self, investigation_id: str, background: BackgroundTasks) -> None:
         background.add_task(self._worker.run, investigation_id)
+
+
+class QueueDispatcher:
+    """The scan was queued in the transaction that stored it. A separate worker picks it up."""
+
+    def dispatch(self, investigation_id: str, background: BackgroundTasks) -> None:
+        pass

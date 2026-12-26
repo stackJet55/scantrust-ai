@@ -1,10 +1,16 @@
+from datetime import timedelta
+
 from fastapi import APIRouter, Request
 
 from app.contracts.actions import CheckType
 from app.contracts.reports import Capability, Health
 from app.errors import documented
+from app.services.events import FAULTS
+from app.storage.repository import StorageUnavailable
+from app.tools.base import CheckTool
 
 router = APIRouter(tags=["health"])
+RECENT = timedelta(minutes=15)
 
 
 @router.get("/health", responses=documented())
@@ -13,8 +19,17 @@ def health(request: Request) -> Health:
     service = request.app.state.lifecycle
     references = service.references
     complete = references.suffixes is not None and references.confusables is not None
+    try:
+        seen = request.app.state.events.latest_by_provider(service.clock() - RECENT)
+        stored = True
+    except StorageUnavailable:
+        seen, stored = {}, False
     capabilities = [
-        Capability(name="input_processing", state="available", detail="Image and URL previews"),
+        Capability(
+            name="input_processing",
+            state="available" if stored else "unavailable",
+            detail="Image and URL previews" if stored else "The data store cannot be reached",
+        ),
         Capability(name="report_generation", state="available", detail="Policy engine loaded"),
         Capability(
             name="reference_data",
@@ -23,28 +38,33 @@ def health(request: Request) -> Health:
         ),
     ]
     for check in CheckType:
-        if check == CheckType.LOCAL_INSPECTION:
-            continue
-        tools = service.registry.for_check(check)
-        simulated = any(t.provider.simulated for t in tools)
-        capabilities.append(
-            Capability(
-                name=check.value,
-                # Configured is not the same as working. Phase 2 records real provider health.
-                state="unknown" if tools else "unavailable",
-                detail="Simulated test data"
-                if simulated
-                else ("Not yet observed" if tools else "No provider configured"),
-            )
-        )
+        if check != CheckType.LOCAL_INSPECTION:
+            state, detail = _check_health(service.registry.for_check(check), seen)
+            capabilities.append(Capability(name=check.value, state=state, detail=detail))
     impaired = any(c.state != "available" for c in capabilities)
     return Health(
-        status="degraded" if impaired else "available",
+        status="unavailable" if not stored else "degraded" if impaired else "available",
         service="qrshield-backend",
         version=request.app.version,
         # A scan can run from input to report. Capabilities say which checks it can use.
-        investigation_ready=complete,
+        investigation_ready=complete and stored,
         policy_version=service.policy.version,
         fixture_mode=service.registry.simulated,
         capabilities=capabilities,
     )
+
+
+def _check_health(tools: list[CheckTool], seen: dict[str, str | None]) -> tuple[str, str]:
+    """Configured is not the same as working, so nothing is called healthy before it answered."""
+    if not tools:
+        return "unavailable", "No provider configured"
+    if any(t.provider.simulated for t in tools):
+        return "unknown", "Simulated test data"
+    codes = [seen[t.provider.provider_id] for t in tools if t.provider.provider_id in seen]
+    if not codes:
+        return "unknown", "Not used recently"
+    if any(code not in FAULTS for code in codes):
+        return "available", "Answered recently"
+    if all(code in ("quota", "provider_rate_limited") for code in codes):
+        return "degraded", "The allowance is used up for now"
+    return "degraded", "The last request failed"

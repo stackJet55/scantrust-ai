@@ -62,6 +62,9 @@ class Repository(Protocol):
 
     def delete_investigation(self, investigation_id: str) -> None: ...
 
+    def overdue(self, now: datetime) -> list[str]:
+        """Unfinished scans that have reached their deadline."""
+
     def claim(
         self, lease_id: str, now: datetime, seconds: float, investigation_id: str | None = None
     ) -> InvestigationRecord | None:
@@ -209,6 +212,14 @@ class InMemoryRepository:
             record = self._investigations.get(investigation_id)
             if record:
                 self._drop_preview(record.preview_id)
+
+    def overdue(self, now: datetime) -> list[str]:
+        with self._lock:
+            return [
+                key
+                for key, i in self._investigations.items()
+                if i.status not in TERMINAL and i.deadline_at <= now
+            ]
 
     def claim(
         self, lease_id: str, now: datetime, seconds: float, investigation_id: str | None = None

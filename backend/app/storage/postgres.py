@@ -20,6 +20,8 @@ from psycopg_pool import ConnectionPool, PoolTimeout
 from app.contracts.inputs import Preview
 from app.contracts.records import InvestigationRecord, PreviewRecord, SessionRecord
 from app.contracts.reports import TERMINAL
+from app.services.events import IGNORED_CODES, UNINFORMATIVE, Event
+from app.services.quotas import MINUTE, day_of
 from app.storage.repository import (
     CLAIMABLE,
     ActiveInvestigation,
@@ -27,6 +29,7 @@ from app.storage.repository import (
     StaleWrite,
     StorageUnavailable,
 )
+from app.tools.base import Quota
 
 ACTIVE = "('queued', 'running', 'awaiting_consent')"
 
@@ -428,6 +431,15 @@ class PostgresRepository:
 
     # Work
 
+    def overdue(self, now: datetime) -> list[str]:
+        with self._db.transaction() as db:
+            rows = db.execute(
+                "select investigation_id from qrshield.investigations "  # noqa: S608
+                f"where status in {ACTIVE} and deadline_at <= %s order by deadline_at limit 100",
+                (now,),
+            ).fetchall()
+        return [row["investigation_id"] for row in rows]
+
     def claim(
         self, lease_id: str, now: datetime, seconds: float, investigation_id: str | None = None
     ) -> InvestigationRecord | None:
@@ -478,3 +490,128 @@ def _scalars(record: InvestigationRecord) -> dict:
 
 def _record(row: dict) -> InvestigationRecord:
     return InvestigationRecord.model_validate(row.pop("scan") | row)
+
+
+class PostgresQuotas:
+    """Counters shared by every worker. One lock per credential makes check and charge atomic."""
+
+    def __init__(self, database: Database) -> None:
+        self._db = database
+
+    @staticmethod
+    def _lock(db: Connection, provider: str, quota: Quota) -> None:
+        db.execute(
+            "select pg_advisory_xact_lock(hashtextextended(%s, 0))",
+            (f"qrshield-quota:{provider}:{quota.credential_alias}",),
+        )
+
+    def reserve(self, provider: str, quota: Quota, reservation_id: str, now: datetime) -> bool:
+        account = {"provider": provider, "alias": quota.credential_alias, "now": now}
+        with self._db.transaction() as db:
+            self._lock(db, provider, quota)
+            state = db.execute(
+                """
+                select
+                  exists (select from qrshield.quota_buckets where provider = %(provider)s
+                    and credential_alias = %(alias)s and blocked_until > %(now)s) as blocked,
+                  exists (select from qrshield.quota_reservations
+                    where reservation_id = %(id)s) as repeated,
+                  (select count(*) from qrshield.quota_reservations
+                    where provider = %(provider)s and credential_alias = %(alias)s
+                    and reserved_at > %(minute)s) as in_minute,
+                  coalesce((select used from qrshield.quota_buckets where provider = %(provider)s
+                    and credential_alias = %(alias)s and window_type = 'day'
+                    and window_start = %(day)s), 0) as in_day
+                """,
+                account | {"id": reservation_id, "minute": now - MINUTE, "day": day_of(now)},
+            ).fetchone()
+            if (
+                state is None
+                or state["blocked"]
+                or state["repeated"]
+                or state["in_minute"] >= quota.per_minute
+                or state["in_day"] >= quota.per_day
+            ):
+                return False
+            db.execute(
+                "insert into qrshield.quota_reservations values (%s, %s, %s, %s, 'dispatched')",
+                (reservation_id, provider, quota.credential_alias, now),
+            )
+            self._bucket(db, provider, quota, now, used=1)
+            return True
+
+    @staticmethod
+    def _bucket(
+        db: Connection,
+        provider: str,
+        quota: Quota,
+        now: datetime,
+        used: int = 0,
+        until: datetime | None = None,
+    ) -> None:
+        db.execute(
+            "insert into qrshield.quota_buckets values (%s, %s, 'day', %s, %s, %s, %s) "
+            "on conflict (provider, credential_alias, window_type, window_start) do update "
+            "set used = quota_buckets.used + excluded.used, "
+            "request_limit = excluded.request_limit, "
+            "blocked_until = greatest(quota_buckets.blocked_until, excluded.blocked_until)",
+            (provider, quota.credential_alias, day_of(now), quota.per_day, used, until),
+        )
+
+    def settle(self, reservation_id: str) -> None:
+        with self._db.transaction() as db:
+            db.execute(
+                "update qrshield.quota_reservations set dispatch_state = 'answered' "
+                "where reservation_id = %s",
+                (reservation_id,),
+            )
+
+    def block(self, provider: str, quota: Quota, until: datetime, now: datetime) -> None:
+        with self._db.transaction() as db:
+            self._lock(db, provider, quota)
+            self._bucket(db, provider, quota, now, until=until)
+
+    def purge(self, now: datetime) -> None:
+        with self._db.transaction() as db:
+            db.execute(
+                "delete from qrshield.quota_reservations where reserved_at < %s",
+                (now - timedelta(days=1),),
+            )
+            db.execute(
+                "delete from qrshield.quota_buckets where window_start < %s "
+                "and (blocked_until is null or blocked_until < %s)",
+                (now - timedelta(days=2), now),
+            )
+
+
+class PostgresEvents:
+    def __init__(self, database: Database) -> None:
+        self._db = database
+
+    def record(self, event: Event) -> None:
+        with self._db.transaction() as db:
+            db.execute(
+                "insert into qrshield.operational_logs (occurred_at, investigation_id, action_id, "
+                'policy_version, "check", provider, attempt, duration_ms, outcome, code) '
+                "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                (
+                    event.occurred_at, event.investigation_id, event.action_id,
+                    event.policy_version, event.check, event.provider, event.attempt,
+                    event.duration_ms, event.outcome, event.code,
+                ),
+            )  # fmt: skip
+
+    def latest_by_provider(self, since: datetime) -> dict[str, str | None]:
+        with self._db.transaction() as db:
+            rows = db.execute(
+                "select distinct on (provider) provider, code from qrshield.operational_logs "
+                "where provider is not null and occurred_at >= %s and outcome <> all(%s) "
+                "and (code is null or code <> all(%s)) "
+                "order by provider, occurred_at desc, event_id desc",
+                (since, list(UNINFORMATIVE), list(IGNORED_CODES)),
+            ).fetchall()
+        return {row["provider"]: row["code"] for row in rows}
+
+    def purge(self, before: datetime) -> None:
+        with self._db.transaction() as db:
+            db.execute("delete from qrshield.operational_logs where occurred_at < %s", (before,))

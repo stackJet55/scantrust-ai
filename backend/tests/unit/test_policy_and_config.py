@@ -66,3 +66,51 @@ def test_fixtures_cannot_be_enabled_in_production(monkeypatch):
 )
 def test_public_addresses(address, public):
     assert is_public_address(address) is public
+
+
+POSTGRES = {
+    "APP_ENV": "production",
+    "STORAGE_BACKEND": "postgres",
+    "DATABASE_URL": "postgresql://x",
+}
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"STORAGE_BACKEND": "sqlite"},
+        {"DATABASE_URL": ""},
+        {"WORKER_MODE": "lambda"},
+        {"WORKER_MODE": "standalone", "STORAGE_BACKEND": "memory"},
+        {"WORKER_LEASE_SECONDS": "60"},
+        {"WORKER_HEARTBEAT_SECONDS": "15"},
+        {"CLEANUP_INTERVAL_SECONDS": "3600"},
+        {"LOG_RETENTION_DAYS": "30"},
+    ],
+)
+def test_contradictory_settings_stop_the_start(change):
+    assert Settings.from_env(POSTGRES | {"WORKER_MODE": "standalone"})
+    with pytest.raises(ValueError):
+        Settings.from_env(POSTGRES | change)
+
+
+def test_settings_do_not_print_credentials():
+    settings = Settings.from_env(POSTGRES | {"DATABASE_URL": "postgresql://u:hunter2@h/d"})
+    assert "hunter2" not in repr(settings)
+
+
+@pytest.mark.parametrize(
+    ("url", "mode"),
+    [
+        ("postgresql://u@db.example/x", "require"),
+        ("postgresql://u@db.example/x?sslmode=disable", "require"),
+        ("postgresql://u@db.example/x?sslmode=verify-full", "verify-full"),
+        ("postgresql://u@127.0.0.1/x", None),
+    ],
+)
+def test_remote_databases_always_use_tls(url, mode):
+    from psycopg.conninfo import conninfo_to_dict
+
+    from app.storage.postgres import connection_settings
+
+    assert conninfo_to_dict(connection_settings(url)).get("sslmode") == mode

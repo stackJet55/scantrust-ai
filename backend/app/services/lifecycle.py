@@ -32,15 +32,13 @@ from app.errors import ApiError, not_found
 from app.policy.loader import Policy
 from app.policy.references import References
 from app.services.consent import UnknownDisclosure, options_for, record_decisions
+from app.services.expiry import finish_if_overdue
 from app.storage.cleanup import sweep
 from app.storage.repository import ActiveInvestigation, RecordGone, Repository, StaleWrite
 from app.tools.base import ToolRegistry
 from app.tools.qr import ImageRejected, decode_qr_image, label_payload
 from app.tools.targets import TargetBook
 from app.tools.urls import UrlRejected
-
-# A live worker stops itself at the deadline. This only catches work that was abandoned.
-ABANDONED_GRACE = timedelta(seconds=15)
 
 
 def _hash(token: str) -> str:
@@ -248,19 +246,8 @@ class Lifecycle:
 
     def _reconcile(self, record: InvestigationRecord) -> InvestigationRecord:
         """Finish a paused or abandoned investigation whose time has run out."""
-        if record.status in TERMINAL:
-            return record
-        waiting = record.status == InvestigationStatus.AWAITING_CONSENT
-        limit = record.deadline_at + (timedelta(0) if waiting else ABANDONED_GRACE)
-        now = self.clock()
-        if now < limit:
-            return record
-        finalize(record, now, StopReason.DEADLINE)
         try:
-            self.repository.save_investigation(record, now)
-            return record
-        except StaleWrite:
-            return self.repository.get_investigation(record.investigation_id)
+            return finish_if_overdue(self.repository, record, self.clock())
         except RecordGone:
             raise not_found() from None
 

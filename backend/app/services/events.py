@@ -1,0 +1,84 @@
+"""Sanitized diagnostics and provider health (FRD NFR-03).
+
+An event has a fixed set of fields, all of them codes, IDs or numbers. There is nowhere to put
+an address, a host name, provider text or a token.
+"""
+
+import logging
+from collections import deque
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Protocol
+
+from app.storage.repository import StorageUnavailable
+
+log = logging.getLogger(__name__)
+
+# The provider itself failed. Codes about the scanned site are not here.
+FAULTS = frozenset(
+    {
+        "resolver_timeout", "resolver_failure", "provider_unavailable", "provider_refused",
+        "provider_rate_limited", "provider_response", "quota", "tool_error",
+    }
+)  # fmt: skip
+# These say nothing about the provider, because it was never asked or never got to answer.
+UNINFORMATIVE = frozenset({"declined", "policy_blocked", "not_applicable"})
+IGNORED_CODES = frozenset({"not_configured", "interrupted", "deadline"})
+
+
+@dataclass(frozen=True)
+class Event:
+    occurred_at: datetime
+    outcome: str
+    code: str | None = None
+    investigation_id: str | None = None
+    action_id: str | None = None
+    policy_version: str | None = None
+    check: str | None = None
+    provider: str | None = None
+    attempt: int | None = None
+    duration_ms: int | None = None
+
+    @property
+    def shows_health(self) -> bool:
+        return (
+            self.provider is not None
+            and self.outcome not in UNINFORMATIVE
+            and self.code not in IGNORED_CODES
+        )
+
+
+class EventLog(Protocol):
+    def record(self, event: Event) -> None: ...
+
+    def latest_by_provider(self, since: datetime) -> dict[str, str | None]:
+        """The code of each provider's most recent informative event. None means it worked."""
+
+    def purge(self, before: datetime) -> None: ...
+
+
+class InMemoryEvents:
+    def __init__(self) -> None:
+        self.events: deque[Event] = deque(maxlen=10_000)
+
+    def record(self, event: Event) -> None:
+        self.events.append(event)
+
+    def latest_by_provider(self, since: datetime) -> dict[str, str | None]:
+        return {
+            e.provider: e.code
+            for e in list(self.events)
+            if e.occurred_at >= since and e.shows_health and e.provider
+        }
+
+    def purge(self, before: datetime) -> None:
+        while self.events and self.events[0].occurred_at < before:
+            self.events.popleft()
+
+
+def record_safely(events: EventLog, event: Event) -> None:
+    """Losing a diagnostic must not lose a scan."""
+    try:
+        events.record(event)
+    except StorageUnavailable:
+        log.warning("event_dropped outcome=%s", event.outcome)

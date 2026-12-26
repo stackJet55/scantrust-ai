@@ -11,6 +11,15 @@ from app.contracts.inputs import Target
 
 
 @dataclass(frozen=True)
+class Quota:
+    """Requests allowed for one credential. The alias names it without revealing it."""
+
+    per_minute: int
+    per_day: int
+    credential_alias: str = "default"
+
+
+@dataclass(frozen=True)
 class ProviderInfo:
     provider_id: str
     name: str
@@ -20,6 +29,7 @@ class ProviderInfo:
     retention_notice: str
     independence_group: str | None = None
     simulated: bool = False
+    quota: Quota | None = None
 
 
 @dataclass(frozen=True)
@@ -32,6 +42,7 @@ class Observation:
     value: EvidenceValue | None = None
     reason_code: str | None = None
     transient: bool = False  # timeout, temporary network failure or HTTP 5xx
+    blocked_until: datetime | None = None  # the provider asked us to stop
 
 
 @dataclass(frozen=True)
