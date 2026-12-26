@@ -8,16 +8,18 @@ Order (`backend/app/agent/fallback.py`): local inspection, destination, reputati
 final address, independent corroboration, then domain age and the addresses passed on the way. The
 order is worked out again after every result.
 
-## Proposer interface for Phase 3
+## Optional planning model
 
-`Proposer = Callable[[PlanningContext], list[Proposal]]`, in `backend/app/agent/context.py`.
+The interface is in `backend/app/agent/context.py`, and Gemini implements it in
+`backend/app/agent/gemini.py` ([decision 0005](decisions/0005-gemini.md)).
 
-- It receives facts as codes and IDs, the questions still open, and a menu of permitted follow-up
-  checks. It never receives an address, a host name or provider text.
-- It returns catalog check, target ID, provider ID, trigger evidence IDs and a purpose. Only answers
-  that match the menu are used.
-- It can change the order of follow-ups and state why. It cannot drop one, add a target, widen a
-  permission or delay an essential check. An empty answer, an error or an invalid answer means the
-  fixed order is used.
+1. The model gets a `PlanningContext`: known targets, facts as codes, open questions and a menu of
+   permitted follow-ups. Only sites the user approved for the model are in it.
+2. It answers with function calls. `check_registration` and `check_reputation` are the only functions
+   that exist. Their arguments are `target_id`, `provider_id`, `trigger_evidence_ids` and `purpose`.
+3. Each call becomes a `Proposal` and passes the same validator as our own planner's proposals.
+4. The next request returns one structured result for each call: the new facts, or the code it was
+   refused with.
 
-Model function names and JSON declarations are decided in P3-01.
+The model can change the order of follow-ups. It cannot drop one, add a target, widen a permission or
+delay an essential check. Its own wording is never shown, stored or logged.

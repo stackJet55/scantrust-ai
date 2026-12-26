@@ -308,6 +308,23 @@ class SafeClient:
 
         `headers` is for providers with a fixed address. Nothing is ever added for a scanned one.
         """
+        return self._send("GET", url, timeout, read_body, headers or {})
+
+    def post(
+        self, url: ParsedUrl, content: bytes, *, timeout: float, headers: dict[str, str]
+    ) -> Reply:
+        """One POST with its whole answer. Only for providers with a fixed address."""
+        return self._send("POST", url, timeout, True, headers, content)
+
+    def _send(
+        self,
+        method: str,
+        url: ParsedUrl,
+        timeout: float,
+        read_body: bool,
+        headers: dict[str, str],
+        content: bytes | None = None,
+    ) -> Reply:
         if not is_allowed_port(url.scheme, url.port):
             raise OutboundError(
                 CheckStatus.POLICY_BLOCKED,
@@ -321,7 +338,7 @@ class SafeClient:
             "Accept": "*/*",
             "Accept-Encoding": "gzip" if read_body else "identity",
             "Connection": "close",
-        } | (headers or {})
+        } | headers
         connection = _Connection(self._resolver, self._dial, self._clock() + timeout, self._clock)
         pool = httpcore.ConnectionPool(
             ssl_context=self._ssl_context, network_backend=connection, retries=0, http2=False
@@ -330,7 +347,7 @@ class SafeClient:
             with (
                 pool,
                 pool.stream(
-                    "GET",
+                    method,
                     httpcore.URL(
                         scheme=url.scheme.encode(),
                         host=url.host.encode("ascii"),
@@ -338,6 +355,7 @@ class SafeClient:
                         target=url.target,
                     ),
                     headers=[(k.encode(), v.encode()) for k, v in sent.items()],
+                    content=content,
                 ) as response,
             ):
                 stream = connection.stream

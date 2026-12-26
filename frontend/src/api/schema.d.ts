@@ -333,7 +333,7 @@ export interface components {
          * CheckType
          * @enum {string}
          */
-        CheckType: "local_inspection" | "dns_resolution" | "destination_contact" | "registration" | "reputation";
+        CheckType: "local_inspection" | "dns_resolution" | "destination_contact" | "registration" | "reputation" | "ai_planning";
         /** ConsentRecord */
         ConsentRecord: {
             /** Disclosure Id */
@@ -381,7 +381,7 @@ export interface components {
          * @description What the recipient learns about the target.
          * @enum {string}
          */
-        DataScope: "hostname" | "registrable_domain" | "exact_url";
+        DataScope: "hostname" | "registrable_domain" | "exact_url" | "investigation_facts";
         /**
          * Decision
          * @enum {string}

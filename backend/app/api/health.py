@@ -38,7 +38,7 @@ def health(request: Request) -> Health:
         ),
     ]
     for check in CheckType:
-        if check != CheckType.LOCAL_INSPECTION:
+        if check not in (CheckType.LOCAL_INSPECTION, CheckType.AI_PLANNING):
             state, detail = _check_health(service.registry.for_check(check), seen)
             capabilities.append(Capability(name=check.value, state=state, detail=detail))
     impaired = any(c.state != "available" for c in capabilities)

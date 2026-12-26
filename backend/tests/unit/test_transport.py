@@ -50,6 +50,18 @@ def test_request_carries_the_exact_path_and_nothing_private(network):
     assert names["user-agent"] == "User-Agent: QRShield/0.2"
 
 
+def test_a_post_sends_its_body_once_and_returns_the_whole_answer(network):
+    network.answer = lambda *_: http(200, body=b"answer" * 1000)
+    content = b"\xff" * 100_000
+    reply = network.client().post(
+        parse_url(f"https://{HOST}/v1/ask"), content, timeout=5, headers={"X-Key": "k"}
+    )
+    head, _, body = network.requests[0].partition(b"\r\n\r\n")
+    assert head.startswith(b"POST /v1/ask HTTP/1.1") and b"X-Key: k" in head
+    assert (body, reply.body) == (content, b"answer" * 1000)
+    assert network.dialled == [(PUBLIC, 443)]
+
+
 @pytest.mark.parametrize(
     "addresses",
     [

@@ -31,7 +31,7 @@ _NOT_COVERED = Skip(
 
 @dataclass
 class Plan:
-    """Essential checks (FRD BR-04) run whatever a proposer says. Follow-ups may be reordered."""
+    """Essential checks (FRD BR-04) run whatever a model says. Follow-ups may be reordered."""
 
     essential: list[Proposal] = field(default_factory=list)
     follow_ups: list[Proposal] = field(default_factory=list)

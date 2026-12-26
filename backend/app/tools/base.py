@@ -3,11 +3,14 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from app.contracts.actions import CheckStatus, CheckType, DataScope
 from app.contracts.evidence import EvidenceValue
 from app.contracts.inputs import Target
+
+if TYPE_CHECKING:
+    from app.agent.context import Planner
 
 
 @dataclass(frozen=True)
@@ -52,10 +55,14 @@ class ToolContext:
     register_url: Callable[[str], Target]  # raises UrlRejected
 
 
-class CheckTool(Protocol):
+class Recipient(Protocol):
+    """Anyone who may learn something about a site, once the user has agreed."""
+
     check: CheckType
     provider: ProviderInfo
 
+
+class CheckTool(Recipient, Protocol):
     def run(self, target: Target, context: ToolContext) -> list[Observation]: ...
 
     def covers(self, target: Target) -> bool:
@@ -64,10 +71,17 @@ class CheckTool(Protocol):
 
 
 class ToolRegistry:
-    """Fixed set of external checks, in the order they should be tried."""
+    """Fixed set of external checks, in the order they should be tried.
 
-    def __init__(self, tools: list[CheckTool] | None = None) -> None:
+    The optional planning model is kept apart. It needs permission like any recipient, but it is
+    not a check, so nothing can look it up and run it as one.
+    """
+
+    def __init__(
+        self, tools: list[CheckTool] | None = None, planner: "Planner | None" = None
+    ) -> None:
         self._tools = {(t.check, t.provider.provider_id): t for t in tools or []}
+        self.planner = planner
 
     def for_check(self, check: CheckType) -> list[CheckTool]:
         return [t for (c, _), t in self._tools.items() if c == check]

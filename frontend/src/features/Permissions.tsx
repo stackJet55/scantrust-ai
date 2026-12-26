@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { Globe2, Network, BookOpenText, Shield, LockKeyhole } from "lucide-react";
+import { Globe2, Network, BookOpenText, Route, Shield, LockKeyhole } from "lucide-react";
 import type { DisclosureOption } from "@/api/types";
 import { Checkbox } from "@/components/ui/checkbox";
 
@@ -16,6 +16,7 @@ const icons = {
   registration: BookOpenText,
   reputation: Shield,
   local_inspection: LockKeyhole,
+  ai_planning: Route,
 };
 
 /** One opt-in per disclosure. A new target starts with a fresh selection. */

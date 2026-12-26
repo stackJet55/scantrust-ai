@@ -1,5 +1,6 @@
 """Real sockets, HTTP and TLS without a network: each dial returns one end of a socket pair."""
 
+import re
 import socket
 import ssl
 import threading
@@ -21,6 +22,12 @@ def http(status: int, headers: dict[str, str] | None = None, body: bytes = b"") 
     lines += [f"{k}: {v}" for k, v in {"Content-Length": str(len(body))}.items()]
     lines += [f"{k}: {v}" for k, v in (headers or {}).items()]
     return "\r\n".join(lines).encode("latin-1") + b"\r\n\r\n" + body
+
+
+def _complete(request: bytes) -> bool:
+    head, found, body = request.partition(b"\r\n\r\n")
+    length = re.search(rb"(?i)\r\ncontent-length: (\d+)", head)
+    return bool(found) and len(body) >= int(length[1] if length else 0)
 
 
 class FakeNetwork:
@@ -66,7 +73,7 @@ class FakeNetwork:
                 self.certificate(host).configure_cert(context)
                 connection = context.wrap_socket(connection, server_side=True)
             request = b""
-            while b"\r\n\r\n" not in request:
+            while not _complete(request):
                 chunk = connection.recv(65536)
                 if not chunk:
                     return

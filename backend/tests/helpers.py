@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from app.contracts.actions import CheckStatus, CheckType
+from app.contracts.actions import CheckStatus, CheckType, DisclosureDecision
 from app.contracts.evidence import (
     CertificateResult,
     Evidence,
@@ -15,6 +15,11 @@ from app.contracts.evidence import (
     ReputationResult,
     TargetScope,
 )
+from app.contracts.inputs import StartInvestigationRequest
+from app.contracts.records import InvestigationRecord
+from app.services.consent import options_for, record_decisions
+from app.services.lifecycle import Lifecycle
+from app.storage.repository import InMemoryRepository
 from app.tools.targets import TargetBook
 from app.tools.urls import inspect_url, parse_url
 
@@ -104,6 +109,34 @@ def decisions(options: list[dict], allow) -> list[dict]:
         {"disclosure_id": o["disclosure_id"], "decision": "allow" if allow(o) else "deny"}
         for o in options
     ]
+
+
+def started_record(
+    registry, references, policy, clock, url: str, *more: str, deny=()
+) -> InvestigationRecord:
+    """A scan about to run. Every recipient is allowed on `url` and on the sites of `more`, except
+    the (provider, site) pairs in `deny`."""
+    service = Lifecycle(InMemoryRepository(), registry, references, policy, clock)
+    session = service.authenticate(service.create_session().token)
+    preview = service.preview_url(session, url)
+    record = service.start(
+        session,
+        StartInvestigationRequest(
+            preview_id=preview.preview_id, candidate_id="cnd-01", idempotency_key="key-00000001"
+        ),
+    )
+    book = TargetBook([], policy, references)
+    options = [o for u in (url, *more) for o in options_for(registry, book.add_url(u))]
+    refused = {o.disclosure_id for o in options if (o.provider_id, o.target_scope) in deny}
+    answers = [
+        DisclosureDecision(
+            disclosure_id=o.disclosure_id,
+            decision="deny" if o.disclosure_id in refused else "allow",
+        )
+        for o in options
+    ]
+    record.consents = record_decisions(options, answers, clock())
+    return record
 
 
 def rule(report: dict, rule_id: str) -> dict:

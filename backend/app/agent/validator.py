@@ -1,4 +1,4 @@
-"""Every proposal passes here, whoever made it. Phase 3 model proposals use the same gate."""
+"""Every proposal passes here, whether our own planner or a model made it."""
 
 from dataclasses import dataclass
 
@@ -29,30 +29,36 @@ class Proposal:
 
 
 class ProposalRejected(ValueError):
-    pass
+    """Refused before anything ran. The code is safe to store and to send back to a model."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
 
 
 def validate(proposal: Proposal, record: InvestigationRecord, registry: ToolRegistry) -> None:
     definition = CATALOGUE.get(proposal.check)
     if definition is None:
-        raise ProposalRejected("unknown check")
+        raise ProposalRejected("unknown_check")
     target = next((t for t in record.targets if t.target_id == proposal.target_id), None)
-    if target is None or target.scope != definition.target_scope:
-        raise ProposalRejected("unknown or unsuitable target")
+    if target is None:
+        raise ProposalRejected("unknown_target")
+    if target.scope != definition.target_scope:
+        raise ProposalRejected("unsuitable_target")
     if not proposal.purpose.strip():
-        raise ProposalRejected("no purpose given")
+        raise ProposalRejected("no_purpose")
     if not set(proposal.trigger_evidence_ids) <= {e.evidence_id for e in record.evidence}:
-        raise ProposalRejected("unknown evidence reference")
+        raise ProposalRejected("unknown_evidence")
     if proposal.check != CheckType.LOCAL_INSPECTION and not proposal.trigger_evidence_ids:
-        raise ProposalRejected("a follow-up check must cite evidence")
+        raise ProposalRejected("no_evidence")
     if any(
         (a.check, a.target_id, a.provider_id)
         == (proposal.check, proposal.target_id, proposal.provider_id)
         for a in record.actions
     ):
-        raise ProposalRejected("equivalent check already ran")
+        raise ProposalRejected("already_ran")
     needs_tool = definition.external and proposal.skip is None
     if needs_tool and (
         proposal.provider_id is None or registry.get(proposal.check, proposal.provider_id) is None
     ):
-        raise ProposalRejected("unknown provider")
+        raise ProposalRejected("unknown_provider")

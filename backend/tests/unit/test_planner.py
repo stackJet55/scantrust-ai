@@ -1,52 +1,35 @@
+from dataclasses import replace
+
 import pytest
 
 from app.agent.orchestrator import Orchestrator
 from app.agent.validator import Proposal, ProposalRejected, validate
 from app.contracts.actions import CheckStatus, CheckType
 from app.contracts.evidence import HttpResponse
-from app.contracts.records import InvestigationRecord
 from app.contracts.reports import InvestigationStatus, StopReason
-from app.services.lifecycle import Lifecycle
-from app.storage.repository import InMemoryRepository
 from app.tools.base import Observation, ToolRegistry
 from app.tools.simulated import build_simulated_registry
 from tests.conftest import SCENARIO
+from tests.fake_model import planner
+from tests.helpers import started_record
 
 
 @pytest.fixture
 def registry():
-    return build_simulated_registry(SCENARIO)
+    registry = build_simulated_registry(SCENARIO)
+    registry.planner = planner(lambda view: [])  # so that permission for a model is asked too
+    return registry
 
 
 @pytest.fixture
 def make_record(policy, references, clock, registry):
     """A record whose permissions cover everything offered for the selected address."""
-    from app.contracts.actions import DisclosureDecision
-    from app.contracts.inputs import StartInvestigationRequest
-
-    def make(url: str) -> InvestigationRecord:
-        service = Lifecycle(InMemoryRepository(), registry, references, policy, clock)
-        session = service.authenticate(service.create_session().token)
-        preview = service.preview_url(session, url)
-        grants = [
-            DisclosureDecision(disclosure_id=d.disclosure_id, decision="allow")
-            for d in preview.candidates[0].disclosures
-        ]
-        return service.start(
-            session,
-            StartInvestigationRequest(
-                preview_id=preview.preview_id,
-                candidate_id="cnd-01",
-                grants=grants,
-                idempotency_key="key-00000001",
-            ),
-        )
-
-    return make
+    return lambda url: started_record(registry, references, policy, clock, url)
 
 
-def run(record, registry, references, clock, **kwargs):
-    Orchestrator(registry, references, clock, lambda r: None, **kwargs).run(record)
+def run(record, registry, references, clock, proposer=None):
+    registry = ToolRegistry(registry.all(), planner(proposer) if proposer else None)
+    Orchestrator(registry, references, clock, lambda r: None).run(record)
     return record
 
 
@@ -193,7 +176,8 @@ def test_without_providers_every_external_check_is_missing(make_record, referenc
     assert record.report.coverage.status == "Partial"
     assert not record.report.contains_simulated_evidence
     assert {m.check for m in record.report.missing_checks} == set(CheckType) - {
-        CheckType.LOCAL_INSPECTION
+        CheckType.LOCAL_INSPECTION,
+        CheckType.AI_PLANNING,
     }
 
 
@@ -226,17 +210,15 @@ def test_open_questions_shrink_as_answers_arrive(make_record, registry, referenc
 def test_a_proposer_can_reorder_follow_ups_only(make_record, registry, references, clock):
     def registration_first(context):
         picks = [p for p in context.menu if p.check == CheckType.REGISTRATION]
-        return [
-            Proposal(p.check, p.target_id, p.provider_id, p.trigger_evidence_ids, "Chosen first")
-            for p in picks
-        ]
+        return [replace(p, purpose="words of the model") for p in picks]
 
     url = "https://www.example.org/conflict"
     plain = run(make_record(url), registry, references, clock)
     record = run(make_record(url), registry, references, clock, proposer=registration_first)
     assert set(trail(record)) == set(trail(plain))
     assert trail(record)[:4] == trail(plain)[:4]
-    assert record.actions[4].purpose == "Chosen first"
+    assert record.actions[4].purpose == "Find the age of the domain (R-08, R-09)"
+    assert "words of the model" not in record.model_dump_json()
     assert record.report.verdict == plain.report.verdict and record.report.score.raw == 25
 
 
@@ -281,7 +263,7 @@ def test_the_proposer_sees_no_addresses(make_record, registry, references, clock
     record = make_record("https://www.example.org/conflict")
     run(record, registry, references, clock, proposer=watch)
     assert seen
-    for text in ("example", "opensesame", "http", "93.184"):
+    for text in ("example", "opensesame", "http", "93.184", "fixture"):
         assert text not in "".join(seen)
 
 

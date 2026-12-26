@@ -13,7 +13,7 @@ from app.contracts.actions import (
     DisclosureOption,
 )
 from app.contracts.inputs import Target
-from app.tools.base import CheckTool, ToolRegistry
+from app.tools.base import Recipient, ToolRegistry
 
 DISCLOSURE_VERSION = "D1"
 _ESSENTIAL = {CheckType.DNS, CheckType.DESTINATION, CheckType.REPUTATION}
@@ -23,22 +23,22 @@ class UnknownDisclosure(ValueError):
     pass
 
 
-def disclosure_for(tool: CheckTool, site: str) -> DisclosureOption:
-    info = tool.provider
+def disclosure_for(recipient: Recipient, site: str) -> DisclosureOption:
+    info, check = recipient.provider, recipient.check
     identity = "|".join(
-        [DISCLOSURE_VERSION, tool.check, info.provider_id, info.data_scope, site, *info.fields]
+        [DISCLOSURE_VERSION, check, info.provider_id, info.data_scope, site, *info.fields]
     )
     return DisclosureOption(
         disclosure_id="dsc-" + hashlib.sha256(identity.encode()).hexdigest()[:20],
         disclosure_version=DISCLOSURE_VERSION,
-        check=tool.check,
+        check=check,
         provider_id=info.provider_id,
         provider_name=info.name,
         target_scope=site,
         data_scope=info.data_scope,
         fields=list(info.fields),
         purpose=info.purpose,
-        essential=tool.check in _ESSENTIAL,
+        essential=check in _ESSENTIAL,
         retention_notice=info.retention_notice,
         simulated=info.simulated,
     )
@@ -46,8 +46,8 @@ def disclosure_for(tool: CheckTool, site: str) -> DisclosureOption:
 
 def options_for(registry: ToolRegistry, url: Target) -> list[DisclosureOption]:
     """Everything that could be disclosed about one URL's site."""
-    return [
-        disclosure_for(tool, url.site)
+    recipients: list[Recipient] = [
+        tool
         for tool in registry.all()
         if tool.covers(url)
         and not (tool.check == CheckType.DNS and url.is_ip)
@@ -56,6 +56,9 @@ def options_for(registry: ToolRegistry, url: Target) -> list[DisclosureOption]:
             and url.registrable_domain is None
         )
     ]
+    if registry.planner:
+        recipients.append(registry.planner)
+    return [disclosure_for(recipient, url.site) for recipient in recipients]
 
 
 def permission(consents: Iterable[ConsentRecord], option: DisclosureOption) -> Decision | None:

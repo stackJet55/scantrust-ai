@@ -11,6 +11,7 @@ class CheckDefinition:
     target_scope: TargetScope
     external: bool
     description: str
+    function: str | None = None  # the name a model calls it by. Essential checks have none.
 
 
 CATALOGUE: dict[CheckType, CheckDefinition] = {
@@ -24,9 +25,9 @@ CATALOGUE: dict[CheckType, CheckDefinition] = {
         TargetScope.URL, True, "Make one request and record the response without following it"
     ),
     CheckType.REGISTRATION: CheckDefinition(
-        TargetScope.DOMAIN, True, "Look up when a domain was registered"
+        TargetScope.DOMAIN, True, "Look up when a domain was registered", "check_registration"
     ),
     CheckType.REPUTATION: CheckDefinition(
-        TargetScope.URL, True, "Ask one source about an exact address"
+        TargetScope.URL, True, "Ask one source about an exact address", "check_reputation"
     ),
 }

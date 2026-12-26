@@ -5,10 +5,11 @@ import logging
 import random
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import datetime, timedelta
 
-from app.agent.context import Proposer, planning_context
-from app.agent.fallback import plan
+from app.agent.context import Proposer, planning_context, source_alias
+from app.agent.fallback import Plan, plan
 from app.agent.validator import Proposal, ProposalRejected, Skip, validate
 from app.contracts.actions import (
     Action,
@@ -47,7 +48,6 @@ class Orchestrator:
         references: References,
         clock: Callable[[], datetime],
         save: Callable[[InvestigationRecord], None],
-        proposer: Proposer | None = None,
         quotas: QuotaStore | None = None,
         events: EventLog | None = None,
         sleep: Callable[[float], None] = time.sleep,
@@ -56,7 +56,10 @@ class Orchestrator:
         self._references = references
         self._clock = clock
         self._save = save
-        self._proposer = proposer
+        self._planner = registry.planner
+        self._propose: Proposer | None = None
+        self._proposed: list[Proposal | str] = []  # the model's last turn, or why it was refused
+        self._queue: list[Proposal] = []  # what the model chose and has not run yet
         self._quotas = quotas or InMemoryQuotas()
         self._events = events or InMemoryEvents()
         self._sleep = sleep
@@ -99,17 +102,16 @@ class Orchestrator:
             remaining = current.essential + current.follow_ups
             if not remaining:
                 return self._why_finished(record, now)
-            for proposal in remaining:
-                validate(proposal, record, self._registry)
             # Everything already permitted runs before the user is asked for more.
             chosen = self._first_decided(record, current.essential)
             if chosen is None:
-                preferred = self._ask_proposer(record, remaining, current.follow_ups)
+                preferred = self._preferred(record, current, now)
                 chosen = self._first_decided(record, preferred + current.follow_ups)
             if chosen is None:
                 self._pause(record, remaining, now)
                 return None
             proposal, decision = chosen
+            validate(proposal, record, self._registry)
             self._perform(record, proposal, self._tool(proposal), decision)
 
     def _first_decided(
@@ -121,35 +123,68 @@ class Orchestrator:
                 return proposal, decision
         return None
 
-    def _ask_proposer(
-        self, record: InvestigationRecord, remaining: list[Proposal], follow_ups: list[Proposal]
+    def _preferred(
+        self, record: InvestigationRecord, current: Plan, now: datetime
     ) -> list[Proposal]:
-        """Let the proposer pick among permitted follow-ups. Anything else it says is dropped."""
-        menu = {
-            (p.check, p.target_id, p.provider_id): p
-            for p in follow_ups
+        """The model's choices that are still useful. It is asked again once none is left."""
+        useful = {_key(p) for p in current.follow_ups}
+        self._queue = [p for p in self._queue if _key(p) in useful]
+        if not self._queue and self._planner:
+            self._queue = self._ask_planner(record, current, now)
+        return self._queue
+
+    def _ask_planner(
+        self, record: InvestigationRecord, current: Plan, now: datetime
+    ) -> list[Proposal]:
+        """Let the model choose among permitted follow-ups. Anything else it says is refused."""
+        menu = [
+            p
+            for p in current.follow_ups
             if p.skip is None and self._decision(record, p, self._tool(p)) == Decision.ALLOW
+        ]
+        sites = {
+            t.site
+            for t in record.targets
+            if permission(record.consents, disclosure_for(self._planner, t.site)) == Decision.ALLOW
         }
-        if self._proposer is None or not menu:
+        remaining = current.essential + current.follow_ups
+        view = planning_context(record, remaining, menu, sites, now, self._proposed)
+        if not view.menu:
             return []
+        left = (record.deadline_at - now).total_seconds()
+        timeout = min(record.policy.limits.attempt_timeout_seconds, left)
         try:
-            answers = self._proposer(planning_context(record, remaining, list(menu.values())))
+            self._propose = self._propose or self._planner.converse()
+            answers = self._propose(view, timeout, self._clock)
         except Exception as error:
             log.warning(
-                "proposer_failed id=%s error=%s", record.investigation_id, type(error).__name__
+                "planner_failed id=%s error=%s", record.investigation_id, type(error).__name__
             )
-            self._proposer = None  # the fixed order serves the rest of this scan
+            self._planner = None  # the fixed order serves the rest of this scan
             return []
-        accepted = []
-        for answer in answers:
-            try:
-                validate(answer, record, self._registry)
-            except ProposalRejected as error:
-                log.warning("proposal_rejected id=%s reason=%s", record.investigation_id, error)
-                continue
-            if answer.skip is None and (answer.check, answer.target_id, answer.provider_id) in menu:
-                accepted.append(answer)
-        return accepted
+        self._proposed = [self._admit(record, menu, answer) for answer in answers]
+        return [p for p in self._proposed if isinstance(p, Proposal)]
+
+    def _admit(
+        self,
+        record: InvestigationRecord,
+        menu: list[Proposal],
+        answer: Proposal | ProposalRejected,
+    ) -> Proposal | str:
+        """The check to run, or the code it is refused with. The model's own words go no further."""
+        sources = {source_alias(record, p.provider_id or ""): p.provider_id for p in menu}
+        try:
+            if isinstance(answer, ProposalRejected):
+                raise answer
+            asked = replace(answer, provider_id=sources.get(answer.provider_id or ""))
+            validate(asked, record, self._registry)
+            option = next((p for p in menu if _key(p) == _key(asked)), None)
+            if option is None:
+                raise ProposalRejected("not_permitted")
+        except ProposalRejected as error:
+            log.warning("proposal_refused id=%s code=%s", record.investigation_id, error.code)
+            return error.code
+        return replace(option, trigger_evidence_ids=asked.trigger_evidence_ids)
 
     def _why_finished(self, record: InvestigationRecord, now: datetime) -> StopReason:
         chain = build_chain(record.evidence, record.selected_target_id, record.policy)
@@ -385,6 +420,10 @@ class Orchestrator:
         if action.ended_at < record.deadline_at:
             self._save(record)
         # Otherwise the loop stops here, and the final report is saved with this result.
+
+
+def _key(proposal: Proposal) -> tuple[CheckType, str, str | None]:
+    return proposal.check, proposal.target_id, proposal.provider_id
 
 
 def _reservation(action: Action) -> str:
