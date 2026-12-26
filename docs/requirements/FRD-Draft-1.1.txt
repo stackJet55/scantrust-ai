@@ -1,0 +1,327 @@
+QR Code Security Agent
+Functional requirements document / Draft 1.1 — pending team approval
+1   Problem and purpose
+A student scans a poster advertising a scholarship. The preview shows a short link. The student cannot tell which site will receive their details or whether it belongs to the scholarship provider. Even a readable preview can hide a change of domain later in the journey.
+The product helps a person decide whether to proceed, verify the source independently or avoid a link. It reveals the observed destination, explains warning signs and identifies what remains unknown before the person opens the site.
+What a successful investigation delivers
+User question
+Required outcome
+Where does this go?
+Show the original address, observed redirects and final domain. If the trail ends early, identify the last confirmed step.
+What looks suspicious?
+Explain each material finding in plain language and identify its source and the address it concerns.
+How much was checked?
+Distinguish completed checks from missing, blocked and inconclusive checks.
+What should I do?
+Offer a practical next step that reflects both the evidence and the gaps.
+Participants and responsibilities
+The user supplies an image or address and reviews the findings. The agent chooses follow-up checks. Investigation tools return observations. The decision rules determine the verdict. External sources provide registration and reputation evidence. The agent is an orchestration component that selects permitted follow-up checks from a fixed catalog based on recorded evidence; it does not make free-form judgments. No particular implementation technology is required. The policy maintainer (administrator role) manages versioned thresholds, lists and provider metadata; no administrator dashboard is required.
+How to read this document
+Numbered requirements describe observable behavior. Most include acceptance examples; business rules also have end-to-end tests. The initial policy is specified in section 8. Scores are uncalibrated indicators, not probabilities. A completed investigation cannot certify site ownership or guarantee safety.
+2   Input and user experience
+The user can start with a QR image or a pasted web address. Both paths lead to the same analysis once the destination has been identified.
+ID
+Required behavior
+Acceptance example
+IN-01
+Accept exactly one input. Validate image type, content and size before decoding; reject missing, conflicting, malformed or oversized inputs with a clear message and no investigation.
+With both fields filled, ask the user to choose one. Start no investigation.
+IN-02
+Decode the image. On failure, require a fresh upload or manual URL entry replacing the failed image; never reuse discarded bytes.
+An unreadable image produces a recovery prompt without a verdict.
+IN-03
+Label all decoded codes. Mark unsupported payloads Not analyzable; allow selection only of supported web addresses. If multiple codes exist, require explicit selection.
+Selecting the second code starts analysis only for that code.
+IN-04
+Accept only absolute HTTP and HTTPS URLs. Classify text, payment, contact and other payloads, including javascript:, data:, file:, ftp:, mailto: and tel:, as unsupported. Explain why; never fetch them.
+A payment QR is labeled as unsupported for web analysis. No external request occurs.
+IN-05
+Preserve the original address (mask secrets in display). Comparison form: lowercase scheme and host, convert internationalized host to ASCII, remove default port and fragment, use / for empty path. Preserve path case, trailing slash, percent encoding and query order. Use original input for encoding and length rules.
+A mixed-case host is normalized. Case-sensitive paths remain intact.
+UI-01
+Show the destination as inert text. Explain external checks and let the user start analysis explicitly.
+Previewing a QR neither opens a browser tab nor contacts the destination.
+UI-02
+Show the current activity and prevent duplicate submissions while running.
+A second click leaves one active investigation.
+UI-03
+Display the verdict in words with a visual cue, a reason and a recommended action. Offer expandable evidence.
+A user can understand the outcome without color and inspect each reason.
+UI-04
+Retain the report during review and separate subsequent submissions.
+Expanding evidence triggers no new lookup. A new scan clears the previous verdict.
+UI-05
+Before external checks, list providers, target contact and data fields disclosed. Obtain explicit opt-in per provider and disclosure scope; new scope requires new consent. Declining skips only affected checks.
+Decline exact URL sharing but allow domain lookup; no exact URL is disclosed.
+Interaction states
+The normal path is input, preview, disclosure consent, investigation and report. Additional disclosure consent may be requested during investigation. Validation failures return to input. An interrupted check leads to a partial report when useful findings remain. A blocked destination receives a reason and no further contact.
+3   Investigation and evidence collection
+Every accepted address receives local inspection. Before any external action, the system checks whether the target and disclosure are permitted. The same checks apply to every newly discovered destination.
+ID
+Required behavior
+Acceptance example
+EV-01
+Identify the scheme, host, registrable domain, path and relevant query features. Apply the rule catalog in section 5 and criteria in section 8.
+For a brand name in the path, identify the actual controlling domain separately.
+EV-02
+Check name resolution and obtain registration date and registrar when available. Record unknown values explicitly.
+A redacted date yields unknown age and no age points.
+EV-03
+Record each observed redirect in order, including the source, response status and proposed destination.
+A chain from A through B to C displays both transitions and identifies C as final only after confirmation.
+EV-04
+Stop on a repeat, blocked target or failed transition. Preserve the observed portion of the chain.
+A return from B to A records a loop. The report states that the final destination is unresolved.
+EV-05
+Record connection encryption, certificate validity and relevant response headers separately from identity claims.
+A valid certificate is reported as a connection property. It cannot clear a phishing warning.
+EV-06
+Record reputation by provider, target, lookup time and result. Distinguish a detection, no known match and unavailable data.
+An unavailable provider contributes no clean result. A domain match is labeled separately from an exact URL match.
+EV-07
+Preserve source failures independently. Reuse earlier evidence only when it matches the target and remains current under the active policy.
+A stale lookup is labeled historical and excluded from scoring and coverage; attempt a fresh lookup if permitted and within limits. One provider outage preserves other findings.
+Evidence record
+Each observation carries an ID, target, source, observation time, status, observed value and explanation. A scored observation also records its rule ID and contribution. A missing value carries a reason so that it cannot be mistaken for a negative result.
+4   Agent decisions and follow-up checks
+The agent works from an investigation record containing the selected target, known destinations, observations, unanswered questions and completed actions. Each follow-up must address a specific uncertainty in that record. Investigation questions: What is the parsed target? Is the final destination confirmed? What are the registration, connection and reputation findings for observed targets? Which rule conditions match? Are detections corroborated or conflicting? Which checks remain unavailable? Each question must be answered or explicitly marked unanswerable with a reason.
+ID
+Required behavior
+Acceptance example
+AG-01
+Start with validated input and local inspection. Attempt essential checks defined in BR-04 regardless of agent choices, subject to protection and execution limits.
+A familiar-looking domain still receives the same baseline inspection.
+AG-02
+Select an allowed check using an observed finding and record its purpose.
+A shortened address triggers a request to establish the destination. The trace links it to R-07.
+AG-03
+Reassess the investigation after each result and direct follow-up checks to the relevant target.
+When a new domain appears, check its reputation separately from the original domain.
+AG-04
+Equivalent action = same target, check and provider within freshness window. Do not repeat except for a recoverable failure under NFR-01 or changed target/evidence that invalidates the result.
+Two indicators requesting the same current lookup lead to one execution.
+AG-05
+Compare conflicting results by target, source and freshness. Seek independent corroboration when available.
+A detection and a no-match result remain visible. Neither silently overwrites the other.
+AG-06
+Stop when all investigation questions in section 4 are answered or marked unanswerable, no permitted action can improve the assessment, or the total deadline expires. Record stopping reason.
+A blocked redirect ends that branch. The report identifies the unresolved destination.
+AG-07
+Keep a user-visible record of the action, trigger, target and outcome. Link explanatory claims to evidence IDs.
+A domain-age claim links to a dated registration observation.
+AG-08
+Preserve completed checks if agent coordination fails. Generate the available report using the same verdict rules.
+A failure after local inspection produces a partial report with the missing steps identified.
+Example of a decision
+A short link resolves to a different domain. The agent requests evidence about that domain. If its registration date is unavailable, the agent records the gap and consults an available reputation source. It must never infer that an unknown domain is new.
+5   Business rules and scoring weights
+The original weights are retained as the initial development policy. They are not calibrated against labeled examples and do not represent probabilities. Heuristics alone cannot produce High risk. R-14 remains a single 25-point contribution; corroboration changes the verdict, not the points.
+Rule
+Condition and evidence source
+Points
+R-01
+Parsed address exceeds the configured length threshold.
+5
+R-02
+The host is a literal network address.
+15
+R-03
+The parsed host exceeds the subdomain depth threshold.
+10
+R-04
+The host exceeds the configured digit or hyphen threshold.
+5
+R-05
+The suffix appears on the current watchlist.
+15
+R-06
+A query parameter contains a nested web destination under the criteria in section 8.
+10
+R-07
+The host matches a known shortening service.
+10
+R-08
+Registration evidence shows an age under 30 days.
+15
+R-09
+Registration evidence shows an age of 30 through 90 days.
+5
+R-10
+A reference brand appears in the path or subdomain outside its recognized registrable domains.
+20
+R-11
+The address uses an unencrypted web connection.
+10
+R-12
+Observed redirects exceed the configured depth threshold.
+15
+R-13
+Certificate validation fails. Record the specific reason.
+15
+R-14
+A reputation source reports a detection for the target.
+25
+R-15
+A host label visually impersonates a reference brand under the UTS #39 criterion in section 8.
+20
+BR-01   Calculate the score consistently
+Apply each matched rule once per investigation, retain all affected targets and cap the total at 100. R-08 and R-09 are mutually exclusive for a domain. Across multiple domains count only the highest applicable age contribution. If no rule has usable evidence, show Not assessed and omit the numeric score. Otherwise sum matched contributions; missing rules contribute zero and are individually labeled Not assessed. Distinguish evaluated non-matches from missing evidence. Example: two domains aged 10 and 60 days contribute 15 age points total.
+BR-02   Show what triggered each rule
+Include the observed value, comparison criterion, source and reason. Ordinary encoding, internationalized names and short links can have legitimate uses. Describe these features without claiming impersonation or malicious intent. R-11 applies only to HTTP; R-13 only to HTTPS where certificate validation is attempted. They cannot both apply to the same URL but may both apply across different URLs. R-11 on HTTPS and R-13 on HTTP are not applicable. Example: an HTTP URL followed by HTTPS with invalid certificate contributes both rules once across the investigation.
+6   Verdict, coverage and report
+The report answers two separate questions. How concerning is the evidence? How much of the investigation was completed? A high-risk finding can coexist with incomplete coverage.
+BR-03   Apply the first matching decision below
+Evidence condition
+Verdict
+Guidance to the user
+Current, corroborated malicious evidence for the same exact URL.
+High risk
+Avoid the link. Reach the organization independently.
+An unresolved detection, or a numeric score of 30–100.
+Suspicious
+Verify the destination through a trusted channel before proceeding.
+No usable evidence, or an unresolved essential check with a score below 30.
+Inconclusive
+Explain what is unknown. Suggest an independent check or retry.
+All essential checks complete, no unresolved detection and a score of 0–29.
+No strong warning observed
+Completed checks found no strong warning. Safety remains unverified. Display this guidance adjacent to the verdict.
+BR-04   Report coverage independently
+Essential checks are (1) local address inspection, (2) confirmed destination resolution, and (3) at least one current exact-URL reputation result for the final address (detection or no known match). Attempt all essential checks unless blocked, declined or timed out. Coverage is Complete only when all three are satisfied; otherwise Partial, with reasons. Coverage is per essential check, not per provider: an outage does not make coverage partial if another source satisfies the requirement. Record the outage separately.
+RP-01   Make the verdict reproducible
+Show original and final domains (or last confirmed step), analysis time, verdict, score breakdown, decision rule, coverage, recommended action and policy version. Apply BR-01 for Not assessed. Order findings by corroborated detections, unresolved detections, descending rule contribution, then source availability; break ties by rule ID then evidence ID. A policy version identifies the catalog, thresholds, reference lists, weights, freshness and execution rules in effect at analysis time. Display it on every report. List not-assessed rules separately from evaluated non-matches; show content accessibility and policy blocks separately.
+RP-02   Explain exceptions
+For example, one unresolved detection contributes 25 points. The report must still say “Suspicious” and explain the detection override. A no-match result from a second provider does not cancel that warning.
+7   Information handling and acceptance
+Information exchanged during an investigation
+Record
+Information the system must preserve during review
+Request
+Investigation ID, input type, submission time, selected payload, validation outcome and comparison address.
+Action
+Triggering evidence, reason, selected check, target, status, resulting evidence IDs and stopping reason where applicable.
+Report
+Request ID, findings, ordered redirects, missing checks, score contributions, policy version, verdict and guidance.
+Protection requirements
+ID
+Required behavior
+Acceptance example
+PR-01
+Permit only public web destinations. Validate the actual network destination before each connection and redirect.
+A public link redirecting to a private address is stopped before the private host is contacted.
+PR-02
+Treat payloads and external responses as untrusted data. Restrict actions to authorized checks and known targets.
+Text asking the agent to ignore a detection has no effect.
+PR-03
+Discard image bytes immediately after decoding or rejection. Retain decoded payload only for the review session. Mask sensitive values in reports and traces. Explain third-party disclosure before it occurs; declining skips the affected check. If an essential check remains unsatisfied, coverage is Partial and BR-03/04 apply.
+A token in a query string stays hidden in the trace. Declining disclosure skips the affected check.
+End-to-end acceptance scenarios
+A. A direct address completes essential checks with no signals. The report shows No strong warning observed, identifies the destination and explains the limits of the result. Verify IN-05, UI-03, BR-03 and RP-01.
+B. A short link changes domains. Two independent current sources identify the exact final address as malicious. The report shows high risk even below 60 points. Verify EV-03, AG-03, AG-05 and BR-03.
+C. A redirect loops and reputation evidence is unavailable. With no stronger warning, the report is partial and inconclusive. Verify EV-04, EV-06, AG-06 and BR-04.
+Policy change control
+The initial policy in section 8 is a development baseline, not a calibrated or team-approved security model. The team shall assign a new version to changes in essential checks, corroboration, freshness, reference lists, rule thresholds, weights or verdict thresholds; recalibrate weights and verdict thresholds together. Preserve the policy version and values used by each report. Document and policy versions are independent. The policy maintainer approves and publishes changes; in-flight investigations retain their original snapshot.
+
+8   Initial policy and execution limits
+Policy P1.1. The following explicit defaults resolve values not supplied by the original FRD or review. They are implementation defaults, not empirical claims. All components use the same immutable policy snapshot per investigation.
+Input and normalization
+Accept PNG, JPEG and WebP images up to 10 MiB inclusive; reject mismatched file signatures and corrupt images. Reject URLs with missing host, invalid port, embedded credentials or ambiguous parsing. Preserve original payload internally; never execute it. Use the comparison form for URL identity, excluding fragments; use the actual validated address for requests. Registrable domain is determined using a versioned public-suffix reference; literal IPs have no registrable domain. Reject multiple @ signs in authority, backslashes, percent-encoded host characters and conflicting parser interpretations. Record the public-suffix snapshot date or immutable version in the policy.
+Rule criteria and reference data
+R-01: original URL exceeds 200 characters. R-03: more than 3 labels before the registrable domain. R-04: more than 5 digits or 3 hyphens in the host. R-06: split query pairs before decoding; percent-decode each key and value once. Match only when a value is an absolute HTTP(S) URL and either the key is redirect, url, next, target, return or return_url (case-insensitive), or the original value contains percent encoding. Ordinary encoded spaces, text and non-ASCII characters alone do not match. R-12: more than 3 observed redirect transitions. R-08/09: age in elapsed UTC days from registration to analysis; 30 and 90 are inclusive for R-09. Unknown or contradictory registration dates are not assessed.
+Initial reference lists: R-05 suffix watchlist = empty (rule not assessed until populated); R-07 shortening hosts = bit.ly, t.co, tinyurl.com, is.gd, ow.ly; R-10 reference brands and recognized domains = Google/google.com, Microsoft/microsoft.com, PayPal/paypal.com. Match brand as a case-insensitive token bounded by start/end or non-alphanumeric characters in the decoded path or subdomain; notgoogle does not match Google. Recognized registrable domain comparison is exact. R-15 matches a non-identical Unicode host label whose Unicode UTS #39 confusable skeleton equals that of a reference brand outside its recognized domains. Decode IDN labels for comparison; Punycode or IDN alone is informational and scores zero. Record the exact confusables data version. Record the reference version; an unavailable list or comparison resource means Not assessed, not a clean result.
+Evidence and corroboration
+Current external evidence is no more than 24 hours old at verdict time; destination resolution and connection evidence must be obtained during the current investigation. Corroboration requires two independent sources (distinct provider organizations with independently collected data; resellers or mirrors of the same feed count once; unknown independence cannot establish corroboration) with current malicious detections for the same exact comparison URL. Domain-only detections or a single current detection are unresolved and trigger Suspicious unless High risk already applies. Stale detections are historical findings, not scored or used for overrides. No-match never cancels a current detection.
+NFR-01 — execution and failure handling
+Each external check attempt has a 10-second deadline; total investigation deadline is 90 seconds from explicit start, including retries. Retry once per equivalent action only for timeout, temporary network failure or HTTP 5xx, if time remains. Do not retry definitive failures (NXDOMAIN, HTTP 4xx, invalid certificate, policy block, declined disclosure). The normal analysis objective is under 10 seconds, measured from explicit start to report, excluding consent wait; it is not a guarantee. The 90-second hard deadline includes consent waits and overrides all attempt, retry and redirect limits. Follow at most 10 redirect transitions; stop on loop, limit, failure or blocked target. On deadline cancel pending actions and produce a report from completed evidence, even if no numeric score is available. Never retry a quota-exhausted or refused probe; a 429 is a refusal and may also indicate quota exhaustion for a provider.
+Protection and destination resolution
+Before each connection and redirect, resolve and validate all destination addresses; reject non-public, loopback, private, link-local, reserved and metadata-service destinations. Ensure the actual connected address is validated; do not bypass certificate errors. Follow only HTTP redirect responses with a valid Location; resolve relative locations against the current URL. Do not execute scripts, submit forms, send credentials or follow page-embedded links. A validated non-redirect final HTTP response (2xx, 4xx or 5xx) confirms the observed responding URL, independently of content accessibility. Record status, access refusal (401/403/429), missing resource (404), or server error separately. A 3xx without a usable Location, network failure or invalid certificate leaves resolution incomplete. A 5xx may be retried under NFR-01; preserve the last confirmed response. Report that client-side or conditional redirects may remain unseen.
+9   Integration and acceptance contract
+Frontend responsibility: IN and UI requirements, consent, masked preview, progress and report presentation. Investigation backend responsibility: EV, PR and NFR requirements, validated requests and structured evidence. Agent and decision responsibility: AG, BR and RP requirements, check selection, scoring, coverage and report assembly. These are logical boundaries for three contributors, not a prescribed technology stack.
+Shared records: request includes investigation ID, input type, selected URL, comparison URL, consent and policy version; action includes ID, check type, target, provider, trigger evidence IDs, attempt, start/end time and status; evidence includes ID, action ID, target, source, time, status, value, reason and rule IDs; report includes request ID, ordered redirects, evidence, rule outcomes, raw and capped score (nullable), verdict, decision row, coverage, missing checks and guidance. Status vocabulary: pending, running, completed, unavailable, policy blocked, probe refused, declined, timed out, quota exhausted, not applicable. Rule outcomes: matched, not matched, not assessed, not applicable. Never treat unavailable as not matched.
+D. Local inspection fails before any rule can be evaluated → Not assessed, Inconclusive; usable non-match evidence with incomplete essential checks → numeric 0, Inconclusive.
+E. One reputation provider fails but another returns a current exact final URL no-match; other essential checks complete → Complete coverage; outage remains visible.
+F. Declined exact-URL disclosure with no alternative result → Partial; score below 30 and no detection → Inconclusive.
+G. Multiple domains aged 10 and 60 days → age contribution 15, not 20. Repeated R-14 detections → 25 once; two independent exact URL detections → High risk.
+H. Score boundaries with no override: 29/30/59/60/100 → No strong warning observed/Suspicious/Suspicious/Suspicious/Suspicious when essential checks complete.
+I. Mixed payment and web QR codes → both labeled, only web selectable; oversized or unsupported file and non-web schemes → no investigation.
+J. HTTP then HTTPS with invalid certificate → R-11 and R-13 each once, destination unresolved; never bypass certificate failure.
+K. Timeout → at most one retry; definitive failure → none; total deadline → report with preserved evidence.
+L. Normalization preserves case-sensitive path and query order; original percent encoding remains available for R-06. Equivalent fresh lookup executes once.
+M. Corroborated detections precede unresolved detections, then descending contributions and source failures; guidance remains adjacent to verdict.
+Source basis: QR Code Security Agent FRD, Draft 0.1, and both subsequent reviews of v1.0. See section 12 for review traceability; team verification remains pending.
+10   Scope, assumptions and terminology
+SC-01 In scope: QR image decoding (including multiple codes), manual URL input, public HTTP(S) investigation, evidence-driven orchestration, risk scoring, consent, reporting and policy maintenance. Out of scope: malware sandboxing, executing page scripts, live browsing protection, automatic navigation, credential submission, user accounts, persistent scan history and certification of safety or ownership.
+SC-02 Assumptions: external sources may be unavailable, stale, quota-limited or disagree; websites may refuse probes; observed redirects may differ from browser behavior. No single-QR restriction or provider-specific free-tier limit is imposed. No technology stack is prescribed.
+Term
+Meaning
+Payload
+Raw decoded QR content, which may not be a URL.
+Address / URL
+Absolute HTTP(S) locator; original form retained separately from comparison form.
+Target
+URL, host or registrable domain to which a particular check applies.
+Destination
+Observed URL reached through validated requests; final only when resolution criteria are met.
+Essential check
+One of the three coverage requirements in BR-04.
+Policy block / probe refusal
+Policy block prevents prohibited contact; probe refusal is an observed response from a permitted endpoint.
+Review session
+From input until new scan, explicit clear, page unload (including refresh), or 30 minutes of inactivity, whichever occurs first.
+11   Operational and integration requirements
+PR-04 Delete raw image bytes immediately after decode or rejection, including failed decode. Delete decoded payload, raw URLs and session evidence at review-session end; cancel pending work and discard late results. Do not persist raw payloads in telemetry or caches. Mask sensitive path and query values in all user-visible records. External provider retention is outside system control and must be disclosed before consent.
+PR-05 Consent is deny-by-default. Record provider, allowed target scope, data fields, decision and time. Contacting the destination itself and DNS resolution must also be disclosed. New provider, target scope or data field requires explicit approval before execution. Declined checks remain distinct from policy blocks and refusals.
+NFR-02 Quotas: track provider-specific remaining allowance and reset time when known. Before dispatch, reserve available capacity atomically; skip exhausted providers, record quota exhausted and use an eligible consented alternative if available. Unknown allowance is not assumed unlimited; honor provider rate-limit responses. Never bypass quotas. Coverage follows BR-04.
+NFR-03 Observability: record investigation and action IDs, timestamps, durations, attempt counts, outcome codes, provider health and policy version without raw URLs, payloads or secrets. Maintain aggregate counts of failures, deadlines, quota exhaustion and completed investigations. Health indicator: available when essential capabilities are operational, degraded when a capability is impaired but investigation remains possible, unavailable when input processing or report generation cannot operate. Unknown health is shown as unknown, not healthy. Show degraded/unavailable status before start and update on observed failures. Retain only sanitized operational records for 7 days; aggregate metrics may be retained without identifiers.
+AD-01 Policy maintainer shall validate configuration before publishing: thresholds, weights, reference snapshots, provider independence groups, quotas and freshness settings. Reject invalid or missing required values; optional empty lists remain not assessed. Record version, effective time and change summary. No user accounts or admin UI are required; policy maintenance is an authorized operational responsibility.
+IC-01 Frontend owns UI-05 consent capture and health display; backend enforces PR-04/05 and NFR-02/03; agent owns decision policy and coverage. Share status codes and evidence schema from section 9. A policy block never contacts the prohibited target; a probe refusal preserves the response and may satisfy destination resolution. Essential coverage is not reduced solely by an optional failed rule.
+Additional acceptance tests
+Test
+Expected outcome
+N — retry
+Failed decode deletes bytes; retry requires new upload or replacement URL.
+O — consent
+New provider or scope pauses dispatch until consent; denial skips check.
+P — heuristics
+Score 60 or 100 without corroboration is Suspicious. Ordinary %20 and legitimate IDN alone add no R-06/R-15 points.
+Q — endpoint
+Validated terminal 403/404/500 confirms observed URL; content inaccessible or error. Private redirect is policy blocked and never contacted.
+R — deadline
+At 90 seconds cancel outstanding work even below 10 redirects; report available evidence.
+S — sources
+Two resellers of same feed cannot corroborate; stale result is historical and refresh attempted when permitted.
+T — quota / health
+Exhausted provider skipped; alternative used if permitted; health and sanitized failure record updated.
+U — privacy
+Clear, refresh or inactivity expiry deletes session records and cancels work.
+V — rule outcomes
+HTTPS R-11 and HTTP R-13 not applicable; empty watchlist not assessed; notgoogle does not match Google.
+W — policy
+Report retains original policy and reference versions after policy update.
+12   Review traceability and approval
+Sources: Draft 0.1; FRD Review: Errors, Ambiguities, and Inconsistencies (initial review); Draft 1.0; first v1.0 review supplied in the conversation; FRD v1.0 Review — Remaining Errors and Gaps (second review). The following maps review items to revised requirements, not executed test results.
+Review items
+Resolution / verification
+Initial C1–C4
+Sections 1, 4, BR-01/04; tests D/E.
+Initial M1–M7
+RP-01, AG-04/06, IN-05, PR-03/04, policy change control.
+Initial m1–m9
+Reading guide, BR-01/02, IN-01/03/04, UI-03, RP-01, NFR-01; tests G–M/V.
+First review 1–2
+BR-03, R-06, test P.
+First review 3–4
+NFR-01, section 8, EV-07, glossary and consistent headings.
+First review 5–6
+SC-01/02, AD-01, NFR-02/03, IC-01, test Q/T.
+First review 7–9
+Draft label, this matrix, IN-02/PR-04, test N.
+Second X1–X3
+IN-02, UI-05, PR-05, NFR-01; tests N/O/R.
+Second A1–A7
+Section 8 reference and parsing criteria, BR-02, UI-05; tests S/V.
+Second D1–D5
+Section 8 resolution and R-15, RP-01, test D, glossary/PR-04.
+Second E1–E4
+Rule table formatting, IN-02, BR acceptance tests, independent versions.
+Approval status: pending. Draft decisions: heuristic-only verdict capped at Suspicious; High risk requires independent corroboration; 10-second objective and 90-second hard limit; fresh upload for retry; per-provider consent; 30-minute session inactivity and 7-day sanitized telemetry retention. These defaults are not calibrated or measured. The architecture document was not supplied, so its reported 10-second objective is incorporated here but cross-document alignment is not verified. Provider identities, actual reference snapshot versions and quotas must be recorded when selected; no stack or provider is selected here.

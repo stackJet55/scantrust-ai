@@ -1,0 +1,14 @@
+# Inactive example; replace placeholders and review before activation.
+/backend/app/api/ @MEMBER_1
+/backend/app/services/ @MEMBER_1
+/backend/app/storage/ @MEMBER_1
+/infra/ @MEMBER_1
+/backend/app/tools/ @MEMBER_2
+/backend/app/security/ @MEMBER_2
+/backend/app/agent/ @MEMBER_3
+/backend/app/engine/ @MEMBER_3
+/backend/app/policy/ @MEMBER_3
+/backend/app/contracts/ @MEMBER_1 @MEMBER_2 @MEMBER_3
+/docs/ @MEMBER_1 @MEMBER_2 @MEMBER_3
+/.github/ @MEMBER_1 @MEMBER_2 @MEMBER_3
+/backend/tests/integration/ @MEMBER_1 @MEMBER_2 @MEMBER_3

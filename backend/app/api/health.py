@@ -40,7 +40,10 @@ def health(request: Request) -> Health:
     impaired = any(c.state != "available" for c in capabilities)
     return Health(
         status="degraded" if impaired else "available",
+        service="qrshield-backend",
         version=request.app.version,
+        # A scan can run from input to report. Capabilities say which checks it can use.
+        investigation_ready=complete,
         policy_version=service.policy.version,
         fixture_mode=service.registry.simulated,
         capabilities=capabilities,

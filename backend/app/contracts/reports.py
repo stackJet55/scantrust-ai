@@ -217,7 +217,9 @@ class Capability(Contract):
 
 class Health(Contract):
     status: Literal["available", "degraded", "unavailable", "unknown"]
+    service: str
     version: str
+    investigation_ready: bool
     policy_version: str
     fixture_mode: bool
     capabilities: list[Capability]

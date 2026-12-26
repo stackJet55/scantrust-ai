@@ -1668,9 +1668,17 @@
             ],
             "title": "Status"
           },
+          "service": {
+            "type": "string",
+            "title": "Service"
+          },
           "version": {
             "type": "string",
             "title": "Version"
+          },
+          "investigation_ready": {
+            "type": "boolean",
+            "title": "Investigation Ready"
           },
           "policy_version": {
             "type": "string",
@@ -1692,7 +1700,9 @@
         "type": "object",
         "required": [
           "status",
+          "service",
           "version",
+          "investigation_ready",
           "policy_version",
           "fixture_mode",
           "capabilities"

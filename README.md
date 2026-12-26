@@ -21,6 +21,9 @@ parsing, all 15 policy rules, coverage, verdicts, consent and the full API are r
 destination contact, registration and reputation are simulated by test fixtures. Live checks
 arrive in Phase 2 and Gemini in Phase 3. The frontend has not been started.
 
+The functional reference is [FRD Draft 1.1](docs/requirements/FRD-Draft-1.1.txt) with policy
+P1.1. Team approval is still pending.
+
 ## Run the backend
 
 Needs [uv](https://docs.astral.sh/uv/). From `backend/`:
@@ -59,7 +62,9 @@ refuses to start with fixtures when `APP_ENV` is `production` or unset.
 ```text
 scantrust-ai/
 ├── .github/workflows/      # Offline backend CI
-├── docs/api/               # Generated OpenAPI schema, example responses, demo.http
+├── docs/                   # FRD, architecture, roadmap and team guides
+│   └── api/                # Generated OpenAPI schema, example responses, demo.http
+├── infra/                  # Deployment notes
 ├── frontend/               # Placeholder until the portal work starts
 └── backend/
     ├── app/
@@ -153,6 +158,12 @@ cp backend/.env.example  backend/.env
 Phase 2 replaces the simulated checks with real ones behind `CheckTool`
 (`backend/app/tools/base.py`), and the in-memory store with PostgreSQL behind `Repository`
 (`backend/app/storage/repository.py`).
+
+## Collaboration
+
+Branch from an updated `main`, open a pull request and ask the area owner to review it. See
+[CONTRIBUTING.md](CONTRIBUTING.md), [the roadmap](docs/roadmap.md) and
+[the task list](docs/github-issues.md).
 
 ## License
 
