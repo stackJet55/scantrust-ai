@@ -9,12 +9,12 @@ export function QuestionDialog({ title, description, children }: Props) {
   return (
     <Primitive.Root open>
       <Primitive.Portal>
-        <Primitive.Overlay className="bg-ink-deep/70 fixed inset-0 z-40" />
+        <Primitive.Overlay className="veil" />
         <Primitive.Content
           onEscapeKeyDown={stay}
           onPointerDownOutside={stay}
           onInteractOutside={stay}
-          className="settle fixed inset-x-0 bottom-0 z-50 max-h-[92dvh] overflow-y-auto bg-white px-5 pt-5 sm:top-1/2 sm:right-auto sm:bottom-auto sm:left-1/2 sm:w-[min(44rem,94vw)] sm:-translate-1/2 sm:px-8 sm:pt-8"
+          className="panel modal consent-modal settle"
         >
           <Primitive.Title className="text-2xl leading-tight font-bold sm:text-3xl">
             {title}

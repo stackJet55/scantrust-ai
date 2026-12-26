@@ -19,7 +19,7 @@ export function Findings({ report, providers }: Props) {
     );
   }
   return (
-    <ol className="grid gap-7">
+    <ol className="findings grid gap-6">
       {findings.map((finding, index) => (
         <li key={index}>
           <h3 className="text-xl leading-snug font-bold">{finding.title}</h3>
@@ -37,9 +37,11 @@ export function Findings({ report, providers }: Props) {
             <Address key={target} className="block font-semibold" address={target} />
           ))}
           {finding.evidence_ids.length > 0 && (
-            <details className="mt-1">
-              <summary className="w-fit py-2 font-semibold underline underline-offset-4">
-                Show evidence<span className="sr-only"> for {finding.title}</span>
+            <details className="group mt-1">
+              <summary className="text-ink w-fit py-2 font-semibold">
+                <span className="group-open:hidden">Show evidence</span>
+                <span className="hidden group-open:inline">Hide evidence</span>
+                <span className="sr-only"> for {finding.title}</span>
               </summary>
               <div className="pt-2">
                 <EvidenceList ids={finding.evidence_ids} report={report} providers={providers} />
@@ -56,8 +58,9 @@ export function NotChecked({ report, providers }: Props) {
   if (report.missing_checks.length === 0) return null;
   return (
     <>
-      <h3 className="mt-8 text-xl font-bold">Checks that did not finish</h3>
-      <p className="text-quiet max-w-[65ch]">A missing check is not a good sign or a bad one.</p>
+      <p className="text-quiet max-w-[65ch]">
+        These gaps can include optional checks, even when essential coverage is complete.
+      </p>
       <ul className="border-line divide-line mt-3 divide-y border-y">
         {report.missing_checks.map((missing, index) => (
           <li key={index} className="grid gap-x-6 py-3 sm:grid-cols-[15rem_1fr]">

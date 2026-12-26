@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { Globe2, Network, BookOpenText, Shield, LockKeyhole } from "lucide-react";
 import type { DisclosureOption } from "@/api/types";
 import { Checkbox } from "@/components/ui/checkbox";
 
@@ -9,10 +10,15 @@ type Props = {
   disabled?: boolean;
 };
 
-/**
- * One choice per recipient, everything off to begin with (FRD UI-05, PR-05). There is
- * deliberately no "allow all": each recipient needs its own explicit yes.
- */
+const icons = {
+  dns_resolution: Network,
+  destination_contact: Globe2,
+  registration: BookOpenText,
+  reputation: Shield,
+  local_inspection: LockKeyhole,
+};
+
+/** One opt-in per disclosure. A new target starts with a fresh selection. */
 export function Permissions({ options, allowed, onChange, disabled }: Props) {
   const id = useId();
   const notices = new Set(options.map((option) => option.retention_notice));
@@ -27,38 +33,41 @@ export function Permissions({ options, allowed, onChange, disabled }: Props) {
 
   return (
     <>
-      <ul className="border-line divide-line divide-y border-y">
+      <ul className="permissions">
         {options.map((option) => {
           const key = option.disclosure_id;
+          const Icon = icons[option.check];
           return (
-            <li key={key} className="grid grid-cols-[auto_1fr] gap-x-4 py-4">
-              <Checkbox
-                id={`${id}-${key}`}
-                className="mt-0.5"
-                checked={allowed.has(key)}
-                disabled={disabled}
-                aria-describedby={`${id}-${key}-detail`}
-                onCheckedChange={(on) => toggle(key, on === true)}
-              />
+            <li key={key} className={allowed.has(key) ? "granted" : undefined}>
+              <Icon aria-hidden className="provider-icon" size={20} />
               <div className="min-w-0">
-                <label htmlFor={`${id}-${key}`} className="block text-lg leading-snug font-bold">
-                  {option.provider_name}
-                </label>
-                <div id={`${id}-${key}-detail`}>
+                <label htmlFor={id + key}>{option.provider_name}</label>
+                <div id={id + key + "-detail"} className="text-quiet">
                   <p>{option.purpose}.</p>
-                  <p className="text-quiet">
-                    Receives: {option.fields.join(", ")}. Site:{" "}
-                    <bdi className="wrap-anywhere">{option.target_scope}</bdi>.
+                  <p className="scope">
+                    Receives: {option.fields.join(", ")}. Site: <bdi>{option.target_scope}</bdi>.
                     {option.essential && " Without this kind of check, the result may be partial."}
                   </p>
-                  {!shared && <p className="text-quiet">{option.retention_notice}</p>}
+                  {!shared && <p>{option.retention_notice}</p>}
                 </div>
               </div>
+              <Checkbox
+                id={id + key}
+                checked={allowed.has(key)}
+                disabled={disabled}
+                aria-describedby={id + key + "-detail"}
+                onCheckedChange={(on) => toggle(key, on === true)}
+              />
             </li>
           );
         })}
       </ul>
-      {shared && <p className="text-quiet mt-3">{shared}</p>}
+      {shared && (
+        <p className="text-quiet mt-4 text-sm flex items-start gap-2">
+          <LockKeyhole size={15} aria-hidden className="mt-0.5" />
+          {shared}
+        </p>
+      )}
     </>
   );
 }

@@ -17,11 +17,30 @@ export function ScoreTally({ report }: { report: Report }) {
   const counted = rules.filter((rule) => rule.contribution > 0);
   return (
     <>
-      <p className="text-4xl font-extrabold">
-        {score.capped} <span className="text-2xl font-bold">out of 100 warning points</span>
-      </p>
-      <div aria-hidden className="bg-mist border-ink mt-3 h-5 border-2">
-        <div className="bg-ink h-full" style={{ width: `${score.capped}%` }} />
+      <div className="score">
+        <div className="gauge">
+          <svg aria-hidden viewBox="0 0 110 110" fill="none" strokeWidth="8">
+            <circle cx="55" cy="55" r="49" stroke="var(--color-line)" />
+            <circle
+              cx="55"
+              cy="55"
+              r="49"
+              stroke="currentColor"
+              pathLength="100"
+              strokeDasharray="100"
+              strokeDashoffset={100 - score.capped}
+              transform="rotate(-90 55 55)"
+            />
+          </svg>
+          <span>
+            {score.capped}
+            <span className="sr-only"> out of 100</span>
+          </span>
+        </div>
+        <div>
+          <strong>Warning points</strong>
+          <p className="text-quiet text-sm">Maximum 100</p>
+        </div>
       </div>
       {counted.length > 0 ? (
         <table className="mt-5 w-full max-w-[40rem]">
@@ -59,18 +78,23 @@ export function CoverageList({ report }: { report: Report }) {
   const done = checks.filter((check) => check.satisfied).length;
   return (
     <>
-      <p className="text-4xl font-extrabold">
-        {status}{" "}
-        <span className="text-2xl font-bold">
+      <div className="coverage">
+        <strong>{status}</strong>
+        <span>
           {done} of {checks.length} essential checks
         </span>
-      </p>
+      </div>
+      <div aria-hidden className="coverage-bar">
+        {checks.map((c) => (
+          <span key={c.check} className={c.satisfied ? "filled" : ""} />
+        ))}
+      </div>
       <ul className="border-line divide-line mt-4 divide-y border-y">
         {checks.map((check) => {
           const Icon = check.satisfied ? Check : Minus;
           return (
             <li key={check.check} className="grid grid-cols-[auto_1fr] gap-x-3 py-3">
-              <Icon aria-hidden className="mt-0.5 size-6" strokeWidth={3} />
+              <Icon aria-hidden className="mt-0.5 size-5 text-ink" strokeWidth={3} />
               <div>
                 <p className="font-bold">
                   {ESSENTIAL[check.check]}: {check.satisfied ? "done" : "not done"}
