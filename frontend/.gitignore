@@ -6,3 +6,7 @@ dist/
 *.log
 .vercel/
 .DS_Store
+playwright-report/
+test-results/
+coverage/
+*.tsbuildinfo

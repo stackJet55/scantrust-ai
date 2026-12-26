@@ -19,7 +19,10 @@ report based on what it found. The report always shows:
 **Phase 1 (v0.1.0): the backend works offline, from input to report.** QR decoding, URL
 parsing, all 15 policy rules, coverage, verdicts, consent and the full API are real. DNS,
 destination contact, registration and reputation are simulated by test fixtures. Live checks
-arrive in Phase 2 and Gemini in Phase 3. The frontend has not been started.
+arrive in Phase 2 and Gemini in Phase 3.
+
+**The web app covers the whole flow against that backend:** input, permissions, progress and
+report. Hosted uploads (`POST /uploads`) wait for the Phase 2 backend.
 
 The functional reference is [FRD Draft 1.1](docs/requirements/FRD-Draft-1.1.txt) with policy
 P1.1. Team approval is still pending.
@@ -44,6 +47,18 @@ Open http://localhost:8000/docs. Call `POST /api/v1/sessions`, then paste the to
 | Regenerate the API schema and examples | `uv run python -m scripts.export_contract` |
 | Make demo QR images | `uv run python -m scripts.make_demo_qr` |
 
+## Run the web app
+
+Needs Node 22 or newer. Keep the backend running, then from `frontend/`:
+
+```bash
+npm ci
+npm run dev
+```
+
+Open http://localhost:5173. Tests, design rules and hosting are covered in
+[frontend/README.md](frontend/README.md).
+
 ### Addresses to try with fixtures on
 
 | Address | Result when everything is allowed |
@@ -61,11 +76,16 @@ refuses to start with fixtures when `APP_ENV` is `production` or unset.
 
 ```text
 scantrust-ai/
-├── .github/workflows/      # Offline backend CI
+├── .github/workflows/      # Backend and frontend CI
 ├── docs/                   # FRD, architecture, roadmap and team guides
 │   └── api/                # Generated OpenAPI schema, example responses, demo.http
 ├── infra/                  # Deployment notes
-├── frontend/               # Placeholder until the portal work starts
+├── frontend/
+│   ├── src/api/            # Typed client and session handling
+│   ├── src/features/       # Input, permissions, progress, report
+│   ├── src/components/     # Shared UI
+│   ├── tests/              # Unit tests on the exported API examples
+│   └── e2e/                # Browser tests against the real backend
 └── backend/
     ├── app/
     │   ├── main.py         # create_app()
@@ -87,7 +107,7 @@ scantrust-ai/
 
 | Layer    | Choice |
 |----------|--------|
-| Frontend | React, Vite, TypeScript, Tailwind CSS, shadcn/ui, Motion, Recharts, Lucide; hosted on Vercel |
+| Frontend | React, Vite, TypeScript, Tailwind CSS, shadcn/ui conventions on Radix, Lucide; to be hosted on Vercel |
 | Backend  | Python, FastAPI, Pydantic, Mangum; Docker image in Amazon ECR; one AWS Lambda behind a Function URL |
 | Data     | Supabase PostgreSQL (accessed only through the backend, RLS enabled) |
 | AI       | Gemini Flash-class model through the official `google-genai` SDK, one agent, five Python tools |
