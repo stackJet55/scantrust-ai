@@ -36,9 +36,9 @@ scan was observed twice, without Gemini and with the simulated one, with the sam
 | R | At 90 seconds everything stops, finished evidence is reported | Late answers dropped, report built, also without a browser | `unit/test_planner.py::test_deadline_discards_late_results`, `integration/test_worker.py::test_deadline_beats_a_late_answer`, `integration/test_lambda.py::test_a_paused_scan_ends_without_a_browser` |
 | S | A resold feed counts once. Exactly 24 hours is current, older is history | Still Suspicious with the mirror. 24 h counts, 24 h and 1 s does not and stays visible | `unit/test_engine.py::test_freshness_boundary`, `unit/test_engine.py::test_stale_results_are_named_as_the_gap`, `acceptance/test_live_adapters.py::test_a_mirror_of_the_same_feed_confirms_nothing` |
 | T | Used-up provider skipped, approved alternative used, health and log updated | Complete through the alternative. The log notes `quota` for the first source. Health turns "degraded" when nobody else answers | `integration/test_worker.py::test_exhausted_source_is_skipped_for_another`, `integration/test_worker.py::test_health_follows_what_providers_did`, `acceptance/test_live_adapters.py::test_t_a_quota_refusal_is_not_repeated` |
-| U | Clear, refresh and inactivity delete private records, cancel work and refuse late writes | Records gone in both stores. Late writes dropped. Status requests do not keep a session alive | `integration/test_api.py::test_inactivity_deletes_everything`, `integration/test_api.py::test_late_worker_writes_are_dropped`, `frontend/e2e/scan.spec.ts::refreshing deletes the session on the server` |
+| U | Clear, refresh and inactivity delete private records, cancel work and refuse late writes | Records gone in both stores. Late writes dropped. Status requests do not keep a session alive | `integration/test_api.py::test_inactivity_deletes_everything`, `integration/test_api.py::test_late_worker_writes_are_dropped`, `frontend/e2e/scan.spec.ts::refreshing deletes the session on the server`, `frontend/e2e/scan.spec.ts::closing the tab deletes the session on the server` |
 | V | R-11 on HTTPS and R-13 on HTTP do not apply. Empty watchlist is not assessed. `notgoogle` is no brand | As expected | `unit/test_engine.py::test_not_applicable_rules`, `unit/test_urls.py::test_brand_tokens` |
-| W | Running scans and stored reports keep their policy and reference versions | A scan started under P1.1 ends with P1.1 and its lists after an update to a new policy. A later scan uses the new one | `acceptance/test_frd_scenarios.py::test_w_an_update_changes_only_later_scans` |
+| W | Running scans and stored reports keep their policy and reference versions | A scan started under P1.1 ends with P1.1 and its lists after an update to a new policy. A later scan uses the new one. A stored report can be computed again from its record | `acceptance/test_frd_scenarios.py::test_w_an_update_changes_only_later_scans`, `acceptance/test_frd_scenarios.py::test_a_report_can_be_computed_again_from_what_was_stored` |
 
 **The 15 rules** each match once in a full scan, with and without the model, and give the same points,
 coverage, verdict and advice: `acceptance/test_parity.py::test_every_rule_counts_the_same_with_and_without_the_model`.
@@ -54,7 +54,8 @@ helpful to broken:
 | A | Session and health, both inputs, selection, progress, double clicks, pause, cancel (PORTAL-01, 02, 04) | `frontend/e2e/scan.spec.ts`, run on desktop, phone and with the model | Pending |
 | A and B | Recipients, fields and sites, first opt-in, additional permission (PORTAL-03) | `acceptance/test_live_adapters.py::test_each_recipient_gets_what_was_agreed_and_no_more`, `frontend/e2e/scan.spec.ts::a new site pauses the scan, and saying no skips only those checks` | Pending |
 | B | Four verdicts, null score, gaps, evidence, clear, phone, keyboard, no secrets in the page (PORTAL-05, 06) | `frontend/e2e/scan.spec.ts::opening evidence makes no request, and clearing deletes the session`, `frontend/e2e/scan.spec.ts::the whole flow works from the keyboard`, `frontend/e2e/scan.spec.ts::no backend setting is built into the page` | Pending |
-| A, B and C | One candidate commit, both inputs, with and without Gemini | The browser tests run every flow in both modes against the real backend | Pending |
+| A and C | The web app on its own address gets answers, and no other address does | The browser tests also run with the API on another origin ([0009](decisions/0009-web-app-address.md)), `frontend/e2e/scan.spec.ts::a page on an address that was not reviewed gets no answers` | Pending |
+| A, B and C | One candidate commit, both inputs, with and without Gemini | The browser tests run every flow in both modes against the real backend. What the commit holds is in [release-candidate.md](release-candidate.md) | Pending |
 
 No screen depends on a mocked answer in the browser tests. The checks behind them are simulated.
 
@@ -107,7 +108,7 @@ The aim is a report within 10 seconds, without the time a user takes to answer.
 | Item | Owner | Blocks |
 |---|---|---|
 | Review of this page and of the additions to the API | A and B | Candidate |
-| Approval of FRD Draft 1.1, policy P1.1 and decisions 0001 to 0008 | A, B and C | Candidate |
+| Approval of FRD Draft 1.1, policy P1.1 and decisions 0001 to 0009 | A, B and C | Candidate |
 | Hosted images above 4.5 MB: choose an option in [0001](decisions/0001-hosted-storage.md) | A, B and C | Release |
 | DNS resolver and its notice | B and C | Every live check |
 | VirusTotal: eligibility, notice, field mapping, key | B and C | Live reputation |
@@ -115,6 +116,6 @@ The aim is a report within 10 seconds, without the time a user takes to answer.
 | Gemini: model, tier, notice, allowance, smoke test, real response times | C | Live planning |
 | Supabase project, region, backups, pooler, check with `scripts/check_database.py` | B | Staging |
 | AWS account, region, budget, alarm recipient, rollback owner, rollback drill | C and team | Staging |
-| Origin of the web app | A and C | API freeze |
+| Web app: API called directly or through Vercel, and its origin ([0009](decisions/0009-web-app-address.md)) | A and C | API freeze |
 | Limit per visitor on the public address, or acceptance of the risk | A, B and C | Release |
 | Repeat A to W, both inputs, expiry and clear on staging, and measure times | A, B and C | v1.0.0 |

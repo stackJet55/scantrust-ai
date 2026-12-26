@@ -49,7 +49,7 @@ def test_request_carries_the_exact_path_and_nothing_private(network):
         "host", "user-agent", "accept", "accept-encoding", "connection",
     }  # fmt: skip
     assert names["host"] == f"Host: {HOST}"
-    assert names["user-agent"] == "User-Agent: QRShield/0.2"
+    assert names["user-agent"] == "User-Agent: QRShield/1.0"
 
 
 def test_a_post_sends_its_body_once_and_returns_the_whole_answer(network):

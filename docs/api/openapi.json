@@ -3,7 +3,7 @@
   "info": {
     "title": "QRShield API",
     "description": "Investigates where a QR code or link leads. No result certifies safety.",
-    "version": "0.2.0"
+    "version": "1.0.0-rc.1"
   },
   "paths": {
     "/api/v1/health": {
@@ -394,6 +394,16 @@
               }
             }
           },
+          "413": {
+            "description": "Request Entity Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Unprocessable Entity",
             "content": {
@@ -673,6 +683,16 @@
               }
             },
             "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
           },
           "422": {
             "content": {

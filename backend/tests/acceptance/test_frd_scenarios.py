@@ -7,6 +7,7 @@ every letter, here and elsewhere.
 import pytest
 from fastapi.testclient import TestClient
 
+from app.engine.report import build_report
 from tests.helpers import Api, qr_png, rule
 
 BASE = "https://www.example.com"
@@ -189,3 +190,17 @@ def test_w_an_update_changes_only_later_scans(app, policy):
     assert outcome(later.investigate(url)) == ("P1.2", "18.0.0", 85, "not_assessed")
     path = f"/investigations/{before['investigation_id']}/report"
     assert finished.call("GET", path).json() == before
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["https://bit.ly/qr-demo", "https://bit.ly/confirmed", f"{BASE}/loop-a", f"{BASE}/bad-cert",
+     f"{BASE}/stale", f"{BASE}/quota"],
+)  # fmt: skip
+def test_a_report_can_be_computed_again_from_what_was_stored(app, url):
+    """RP-01, AD-01. The record holds the evidence, the time and the policy. Nothing else counts."""
+    shown = Api(TestClient(app)).investigate(url)
+    record = app.state.lifecycle.repository.get_investigation(shown["investigation_id"])
+    stored, record.report = record.report, None
+    assert stored.model_dump(mode="json") == shown
+    assert build_report(record, stored.analysis_time, stored.stop_reason) == stored

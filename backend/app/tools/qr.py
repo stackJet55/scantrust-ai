@@ -17,6 +17,14 @@ _FORMATS = {"image/png": "PNG", "image/jpeg": "JPEG", "image/webp": "WEBP"}
 # into a large image. Up to this size the worst case takes seconds, and photos lose no codes.
 SCANNED_PIXELS = 4_000_000
 
+# A JPEG may paint the whole picture again and again, and each time takes only 80 bytes. Real ones
+# do it about 10 times. The other limit is far above what the largest picture needs.
+JPEG_SCANS = 50
+JPEG_MARKERS = 1_000
+# Leaves out what only looks like a marker inside the picture data, and markers without a size.
+_JPEG_MARKER = re.compile(rb"\xff([^\x00\x01\xd0-\xd8\xff])")
+_SCAN, _END, _ARITHMETIC = b"\xda", b"\xd9", (b"\xc9", b"\xca")
+
 
 class ImageRejected(ValueError):
     """The upload cannot be used. The message is safe to show."""
@@ -68,8 +76,26 @@ def decode_qr_image(data: bytes, declared_type: str | None, limits: Limits) -> l
     return payloads
 
 
+def _check_jpeg(data: bytes) -> None:
+    """Refuse files made to keep the decoder busy: a small one could take more than an hour."""
+    scans = position = 0
+    for _ in range(JPEG_MARKERS):
+        marker = _JPEG_MARKER.search(data, position)
+        if marker is None or marker[1] == _END:
+            return
+        scans += marker[1] == _SCAN
+        # Arithmetic coding is slow as well, and browsers do not show such pictures.
+        if scans > JPEG_SCANS or marker[1] in _ARITHMETIC:
+            break
+        size = data[marker.end() : marker.end() + 2]
+        position = marker.end() + int.from_bytes(size)
+    raise ValueError("unusual JPEG")
+
+
 def _load_grayscale(data: bytes, image_format: str, limits: Limits) -> Image.Image:
     try:
+        if image_format == "JPEG":
+            _check_jpeg(data)
         with Image.open(io.BytesIO(data), formats=[image_format]) as image:
             # Header only so far. Check the size before any pixels are decoded.
             width, height = image.size

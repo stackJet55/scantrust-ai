@@ -1,0 +1,23 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/preview/image",
+    "body": {
+      "multipart/form-data": {
+        "file": "an image of 10,485,761 bytes"
+      }
+    }
+  },
+  "response": {
+    "status": 413,
+    "body": {
+      "error": {
+        "code": "file_too_large",
+        "message": "The image is larger than 10 MiB.",
+        "field": "file",
+        "retryable": false,
+        "request_id": "req-example"
+      }
+    }
+  }
+}

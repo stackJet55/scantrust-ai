@@ -1,0 +1,19 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/investigations/inv-unknown",
+    "body": null
+  },
+  "response": {
+    "status": 404,
+    "body": {
+      "error": {
+        "code": "not_found",
+        "message": "This item does not exist or is no longer available.",
+        "field": null,
+        "retryable": false,
+        "request_id": "req-example"
+      }
+    }
+  }
+}

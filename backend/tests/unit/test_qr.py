@@ -1,9 +1,11 @@
+import io
 import itertools
 import time
 
 import cv2
 import numpy as np
 import pytest
+from PIL import Image
 
 from app.contracts.inputs import CandidateType
 from app.tools.qr import ImageRejected, decode_qr_image, label_payload
@@ -98,6 +100,34 @@ def test_drawn_corners_cannot_stall_the_decoder(policy, scale, side):
     with pytest.raises(ImageRejected, match="No readable QR code"):
         decode_qr_image(image_bytes(np.tile(corner, (repeat, repeat))), None, policy.limits)
     assert time.monotonic() - begun < 5
+
+
+def test_a_jpeg_cannot_be_painted_again_and_again(policy):
+    """Without a limit, a file of 200 KB kept the decoder busy for more than a minute."""
+    data = io.BytesIO()
+    Image.fromarray(qr_pixels(URL)).save(data, "JPEG", progressive=True)
+    picture = data.getvalue()
+    scans = picture.count(b"\xff\xda")
+    assert 1 < scans < 20
+    last = picture[picture.rindex(b"\xff\xda") : -2]
+
+    def painted(times):
+        return picture[:-2] + last * (times - scans) + picture[-2:]
+
+    assert decode_qr_image(painted(50), None, policy.limits) == [URL]
+    for refused in (painted(51), painted(1_000), picture.replace(b"\xff\xc2", b"\xff\xca")):
+        with pytest.raises(ImageRejected) as error:
+            decode_qr_image(refused, None, policy.limits)
+        assert error.value.code == "corrupt_image"
+
+
+def test_what_a_phone_adds_to_a_jpeg_is_not_counted(policy):
+    """A small preview in the header, and a second picture or a film after the end."""
+    picture = image_bytes(qr_pixels(URL), "JPEG")
+    note = b"\0\2" + b"\xff\xda\0\2" * 100
+    header = b"\xff\xe1" + (len(note) + 2).to_bytes(2) + note
+    data = picture[:2] + header + picture[2:] + note
+    assert decode_qr_image(data, None, policy.limits) == [URL]
 
 
 def test_cropped_quiet_zone(policy):

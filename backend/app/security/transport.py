@@ -285,7 +285,7 @@ class SafeClient:
         self,
         resolver: Resolver,
         *,
-        user_agent: str = "QRShield/0.2",
+        user_agent: str = "QRShield/1.0",
         dial: Dial = dial,
         ssl_context: ssl.SSLContext | None = None,
         clock: Callable[[], float] = time.monotonic,

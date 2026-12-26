@@ -2,8 +2,10 @@
 
 **Prepared and tested on one machine. Nothing has been published or deployed.** That needs the
 team's go-ahead and the facts listed in
-[decision 0007](../../docs/decisions/0007-aws-deployment.md), which also explains the design. What
-to do when something breaks is in the [runbook](../../docs/runbook.md).
+[decision 0007](../../docs/decisions/0007-aws-deployment.md), which also explains the design. The
+[runbook](../../docs/runbook.md) has the order of all steps for a
+[new stage](../../docs/runbook.md#set-up-a-stage), with the database and the web app, and what to do
+when something breaks.
 
 | File | Creates |
 |---|---|
@@ -28,7 +30,9 @@ Run them from the repository root. They need AWS CLI 2.32 or newer and Docker.
    `ReservedConcurrency` to 10, because it is what limits the cost of a flood of requests. If it is
    10, the account is new and cannot reserve anything, so leave it at 0.
 6. Copy `parameters.example.json` to `staging.json` and fill it in. Git ignores that file because
-   it holds an email address. It must not hold a secret.
+   it holds an email address. It must not hold a secret. `PortalOrigins` is the address of the web
+   app from [decision 0009](../../docs/decisions/0009-web-app-address.md), such as
+   `https://portal.example`, without a path or a slash at the end.
 
 ## Publish an image
 
@@ -57,7 +61,8 @@ A tag can be pushed only once, so it always names the same build.
    `aws cloudformation deploy --stack-name qrshield-staging --template-file infra/aws/service.yaml --parameter-overrides file://infra/aws/staging.json --capabilities CAPABILITY_IAM --tags project=qrshield stage=staging`
 4. Work through the checks below and add a row to the table.
 5. Production gets the same image and template, as the stack `qrshield-production` with
-   `production.json`, after the team has accepted staging.
+   `production.json`, after the team has accepted staging
+   ([checklist](../../docs/runbook.md#from-candidate-to-v100)).
 
 If an update fails, CloudFormation goes back to the previous state by itself.
 
@@ -66,8 +71,8 @@ If an update fails, CloudFormation goes back to the previous state by itself.
 1. Open `ApiUrl` + `api/v1/health` (the address is in the stack's outputs). It shows the version and
    each capability.
 2. Confirm the subscription email. Without that, no alarm reaches anyone.
-3. From the portal, scan one pasted address and one QR image. Answer a permission request, cancel a
-   scan and clear one.
+3. From the portal, scan one pasted address and one QR image. Cancel a scan and clear one. If a live
+   check is on, answer a permission request as well.
 4. After five minutes, the alarm `minute-job-stopped` must be OK. It can report once while the stage
    is being created.
 5. Search the log group `/qrshield/staging` for the address you scanned. There must be no result.
@@ -81,7 +86,8 @@ If an update fails, CloudFormation goes back to the previous state by itself.
 4. Repeat the checks and add a row.
 
 The database is not rolled back. A schema change must therefore still work with the version before
-it. Do this once on staging before the first production release, and record how long it took.
+it. Do this once on staging before the first production release, and record how long it took
+([drills](../../docs/runbook.md#drills)).
 
 ## Change a secret
 
@@ -97,7 +103,7 @@ at the provider. Without the higher number the functions keep the old value.
   `aws lambda delete-function-concurrency --function-name qrshield-production-api`, or set the
   previous number if `ReservedConcurrency` is in use.
 - **Remove a stage:** `aws cloudformation delete-stack --stack-name qrshield-staging`. The database,
-  secrets and images stay.
+  secrets and images stay. The address of the API is lost, and a new stack gets another one.
 
 ## Releases
 

@@ -207,7 +207,7 @@ def test_the_real_sdk_sends_one_request_to_one_address(network, views, clock, mo
     line, *headers = heads[0].decode().split("\r\n")
     assert line == "POST /v1/models/test-model-id:generateContent HTTP/1.1"
     sent = dict(h.lower().split(": ", 1) for h in headers)
-    assert sent["x-goog-api-key"] == "model-key" and sent["user-agent"] == "qrshield/0.2"
+    assert sent["x-goog-api-key"] == "model-key" and sent["user-agent"] == "qrshield/1.0"
     assert set(sent) == {
         "host", "user-agent", "accept", "accept-encoding", "connection", "content-type",
         "content-length", "x-goog-api-key",

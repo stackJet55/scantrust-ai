@@ -23,7 +23,7 @@ from app.wiring import (
 )
 
 API_PREFIX = "/api/v1"
-VERSION = "0.2.0"
+VERSION = "1.0.0-rc.1"  # pyproject.toml has the same one in Python's spelling
 
 
 def create_app(

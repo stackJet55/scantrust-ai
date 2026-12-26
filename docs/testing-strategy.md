@@ -38,11 +38,12 @@ From `frontend/`:
 | Folder under `backend/tests/` | Holds |
 |---|---|
 | `unit` | One part at a time: addresses, images, rules, permissions, transport, model boundary |
-| `contract` | The published schema, the examples and the acceptance matrix |
+| `contract` | The published schema, its fingerprint, the examples, the error codes, the request collection and the acceptance matrix |
 | `integration` | API, stores, workers, quotas, expiry and the Lambda handlers together. Store tests run in memory and on PostgreSQL |
 | `acceptance` | FRD scenarios, the real adapters over controlled sockets, and equal results with and without the model |
 | `image` | The built image, with a database and the Lambda emulator |
 
-The browser tests run three times: on a desktop, on a phone, and with the simulated model on.
+The browser tests run four times: on a desktop, on a phone, with the simulated model on, and with the
+API on another origin than the page.
 
 A test that covers an FRD requirement names it. A changed rule needs tests on both sides of its limit.

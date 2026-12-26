@@ -31,10 +31,14 @@ Synthetic pictures only, on one machine, 27 December 2026.
 - Only the common QR code (model 2) is searched. A code that is found but cannot be read is shown to
   the user as unreadable.
 - **A picture is reduced to 4 million pixels before the search.** The time grows with the square of
-  the number of drawn corners. At this size the worst picture we could make takes 3 seconds and
-  58 MB. The same small codes were found as at 12 million pixels.
+  the number of drawn corners. At this size the worst picture found so far, a file of
+  3 KB with 62,500 corners, takes up to 10 seconds. Lowering that is **open**. The same small codes were found as at 12 million pixels.
 - The limits stay as they were: 10 MiB, 40 million pixels, 12,000 pixels a side. They are checked
   before the picture is unpacked.
+- **A JPEG with more than 50 scans is refused.** Each scan goes over the whole picture again and can
+  be as small as 80 bytes. Without a limit, a file of 10 MiB would have kept the decoder busy for more
+  than an hour. Real pictures have about 10. With 50, the worst one takes 2.5 seconds. Arithmetic
+  coding, which browsers do not show either, is refused too.
 - The largest accepted picture needs up to 732 MB in the packaged API, for a WebP with transparency.
   Unpacking it takes most of that. The API function has 1,769 MB.
 

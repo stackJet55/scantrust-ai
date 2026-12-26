@@ -16,14 +16,12 @@ report based on what it found. The report always shows:
 
 ## Status
 
-**Phase 2 code is complete and not yet deployed.** The backend now has a private PostgreSQL store,
-a separate worker, and real DNS, destination, domain registration and VirusTotal checks. All of it
-is tested offline against controlled answers. Live checks stay switched off until the team records
-the providers and approves them. What is tested and what is still open is listed in
-[docs/phase-2-verification.md](docs/phase-2-verification.md).
+**Release candidate `1.0.0-rc.1`, waiting for the team's review. Nothing is deployed.** The code of
+all three phases is complete and tested offline, against simulated or controlled answers. Live checks
+and the optional Gemini planner stay off until the team has recorded and approved the providers.
 
-**The web app covers the whole flow:** input, permissions, progress and report. With the
-example settings, the backend runs simulated checks for demos. Gemini and deployment are Phase 3.
+- [Release candidate](docs/release-candidate.md): what to review, versions and test results
+- [Acceptance matrix](docs/acceptance-matrix.md): the result of every FRD scenario, and what is open
 
 The functional reference is [FRD Draft 1.1](docs/requirements/FRD-Draft-1.1.txt) with policy
 P1.1. Team approval is still pending.
@@ -38,12 +36,13 @@ cp .env.example .env
 uv run --env-file .env uvicorn app.main:create_app --factory --reload
 ```
 
-Open http://localhost:8000/docs. Call `POST /api/v1/sessions`, then paste the token into
-**Authorize**. The same flow is in [docs/api/demo.http](docs/api/demo.http).
+Open http://localhost:8000/docs, or send the two whole scans in
+[docs/api/demo.http](docs/api/demo.http). The example settings simulate every outside check. Set
+`GEMINI_ENABLED=true` in `backend/.env` to add a simulated planning model.
 
 | Task | Command (from `backend/`) |
 |---|---|
-| Tests, fully offline | `uv run pytest` |
+| Tests, fully offline. [More tests](docs/testing-strategy.md) need Docker or a browser | `uv run pytest` |
 | Lint and format | `uv run ruff check . && uv run ruff format .` |
 | Regenerate the API schema and examples | `uv run python -m scripts.export_contract` |
 | Run a separate worker (needs PostgreSQL) | `uv run --env-file .env python -m app.worker` |
@@ -62,7 +61,7 @@ npm run dev
 Open http://localhost:5173. Tests, design rules and hosting are covered in
 [frontend/README.md](frontend/README.md).
 
-### Addresses to try with fixtures on
+### Addresses to try with the example settings
 
 | Address | Result when everything is allowed |
 |---|---|
@@ -72,63 +71,66 @@ Open http://localhost:5173. Tests, design rules and hosting are covered in
 | `https://www.example.com/loop-a` | Inconclusive, the redirects loop |
 | `https://www.example.com/to-private` | Inconclusive, blocked before contact |
 
-Any other address gets local findings only. Fixtures never invent a clean result, and the app
-refuses to start with fixtures when `APP_ENV` is `production` or unset.
+Any other address gets local findings only. The simulation never invents a clean result, and the app
+refuses to start with it when `APP_ENV` is `production` or unset.
 
 ## Repository layout
 
 ```text
 scantrust-ai/
 ├── .github/workflows/      # Backend and frontend CI
-├── docs/                   # FRD, architecture, roadmap and team guides
-│   └── api/                # Generated OpenAPI schema, example responses, demo.http
-├── infra/database/         # Private PostgreSQL schema, applied by hand
+├── docs/                   # FRD, architecture, tests, runbook and team guides
+│   ├── api/                # API guide, OpenAPI schema, example answers, demo.http
+│   └── decisions/          # Choices, their reasons and what is still open
+├── infra/                  # aws: templates and steps. database: PostgreSQL schema, applied by hand
 ├── frontend/
-│   ├── src/api/            # Typed client and session handling
-│   ├── src/features/       # Input, permissions, progress, report
-│   ├── src/components/     # Shared UI
+│   ├── src/                # api: typed client. features: one file per screen. components: shared UI
 │   ├── tests/              # Unit tests on the exported API examples
 │   └── e2e/                # Browser tests against the real backend
 └── backend/
+    ├── Dockerfile          # One image for the API, the worker and the minute job
     ├── app/
     │   ├── main.py         # create_app()
     │   ├── worker.py       # Run queued investigations, inline or as its own process
+    │   ├── handlers/       # Entry points for AWS Lambda
     │   ├── api/            # Routes
     │   ├── contracts/      # Shared Pydantic types. records.py is private
     │   ├── services/       # Sessions, state machine, consent, dispatch, quotas, diagnostics
     │   ├── storage/        # Repository interface, in-memory and PostgreSQL versions, expiry
     │   ├── security/       # Masking, address rules, named resolver, outbound transport
     │   ├── tools/          # QR, URLs, the check interface, live and simulated checks
-    │   ├── agent/          # Check catalogue, validator, planner, orchestrator
+    │   ├── agent/          # Check catalogue, planner, Gemini, validator, orchestrator
     │   ├── engine/         # Rules, score, coverage, verdict, report
     │   └── policy/         # P1.1.json and pinned reference data
-    ├── scripts/            # Contract export, demo QR images
-    └── tests/              # unit, contract, integration, acceptance
+    ├── scripts/            # Contract export, database check, demo QR images
+    └── tests/              # unit, contract, integration, acceptance, image
 ```
 
 ## Tech stack
 
 | Layer    | Choice |
 |----------|--------|
-| Frontend | React, Vite, TypeScript, Tailwind CSS, shadcn/ui conventions on Radix, Lucide; to be hosted on Vercel |
-| Backend  | Python, FastAPI, Pydantic, Mangum; Docker image in Amazon ECR; one AWS Lambda behind a Function URL |
-| Data     | Supabase PostgreSQL (accessed only through the backend, RLS enabled) |
-| AI       | Gemini Flash-class model through the official `google-genai` SDK, one agent, five Python tools |
-| Reputation | VirusTotal plus one independent provider (to be confirmed) |
+| Frontend | React, Vite, TypeScript, Tailwind CSS, shadcn/ui conventions on Radix, Lucide. To be hosted on Vercel |
+| Backend  | Python, FastAPI, Pydantic, zxing-cpp for QR codes, Mangum |
+| Hosting  | Three AWS Lambda functions from one Docker image in Amazon ECR, behind a function URL. Prepared, not deployed |
+| Data     | Supabase PostgreSQL, reached only by the backend, with row level security |
+| AI       | Optional: Gemini through the official `google-genai` SDK. It can suggest two kinds of follow-up checks |
+| Reputation | VirusTotal. A second, independent source has not been chosen |
 
-Out of scope for the MVP: EC2, API Gateway, DynamoDB, RDS, SQS/worker Lambdas, S3 uploads,
-LangChain/LangGraph, multiple agents, and permanent scan history.
+Out of scope for the MVP: EC2, API Gateway, DynamoDB, RDS, SQS, stored images, LangChain/LangGraph,
+multiple agents, and permanent scan history.
 
 ## How it works
 
 1. **Preview.** The backend decodes the QR locally and shows a masked, inert preview.
    Nothing external is contacted and the image is discarded.
 2. **Consent.** Each recipient is approved separately, per site. Everything is off by default.
-3. **Investigate.** Baseline checks run first. The planner looks at every result before it
-   chooses the next check. If a redirect leads to a new site, the scan pauses and asks.
-   The limits are 10 redirects, 10 s per check and 90 s in total.
-4. **Report.** Fixed rules compute the score, coverage and verdict.
-5. **Expiry.** A new scan, an explicit clear or 30 idle minutes deletes the data.
+3. **Investigate.** Essential checks run first. The planner looks at every result before it
+   chooses the next check. Gemini may suggest one, and the application decides whether it runs.
+   If a redirect leads to a new site, the scan pauses and asks. The limits are 10 redirects,
+   10 s per check and 90 s in total.
+4. **Report.** Fixed rules compute the score, coverage and verdict, with or without Gemini.
+5. **Expiry.** A new scan, an explicit clear, leaving the page or 30 idle minutes deletes the data.
 
 ### API (`/api/v1`)
 
@@ -146,8 +148,8 @@ LangChain/LangGraph, multiple agents, and permanent scan history.
 | POST   | `/investigations/{id}/cancel` | Stop and keep finished checks |
 | DELETE | `/investigations/{id}` | Delete the scan and its preview |
 
-There is no `POST /uploads` yet: storing QR images needs a team decision
-([0001](docs/decisions/0001-hosted-storage.md)).
+The [API guide](docs/api/README.md) explains the flow, every error code and the freeze. There is no
+`POST /uploads`: storing images needs a team decision ([0001](docs/decisions/0001-hosted-storage.md)).
 
 ## Security principles
 
@@ -155,7 +157,7 @@ There is no `POST /uploads` yet: storing QR images needs a team decision
   other unsafe IPs are blocked, and every redirect hop is checked again (10 hops at most).
 - Downloaded content and scripts are never executed. QR payloads and provider responses
   are treated as untrusted.
-- Raw QR images are never stored and never sent to Gemini.
+- Raw QR images are never stored. Gemini gets IDs, codes and numbers, never an image or an address.
 - Session tokens are stored only as hashes, and every query checks session ownership.
 - CORS is not authentication: every private route needs a session token.
 - Secrets live only in the backend environment. Never put them in `VITE_*` variables or commit `.env`.
@@ -170,17 +172,14 @@ There is no `POST /uploads` yet: storing QR images needs a team decision
 
 ## Environment
 
-Copy the example files and fill them in locally (never commit real values):
-
-```bash
-cp frontend/.env.example frontend/.env
-cp backend/.env.example  backend/.env
-```
+`backend/.env` and `frontend/.env` hold the local settings. Copy the `.env.example` next to each one
+and never commit real values. Nothing reads a `.env` in the root folder.
 
 ## Next steps
 
-Record and approve the providers, set up the hosted database and a staging worker, then tag v0.2.0.
-Phase 3 adds Gemini behind the proposer interface in `backend/app/agent/context.py`.
+Review the [release candidate](docs/release-candidate.md), close the
+[open items](docs/acceptance-matrix.md#open-items), then deploy to staging, repeat the scenarios there
+and release `v1.0.0`. See the [runbook](docs/runbook.md) and [infra/aws](infra/aws/README.md).
 
 ## Collaboration
 

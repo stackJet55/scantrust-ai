@@ -2,9 +2,11 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { crc32 } from "node:zlib";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
 const withModel = () => test.info().project.name === "with-model";
+/** Set only where the API has an origin of its own. */
+const elsewhere = () => test.info().project.metadata as { origin?: string; folder?: string };
 
 const showAddress = async (page: Page, url: string) => {
   await page.getByLabel("Or paste an address").fill(url);
@@ -59,18 +61,20 @@ const noProblems = async (page: Page) => {
 
 let consoleErrors: string[];
 let outside: string[];
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page, baseURL }) => {
   consoleErrors = [];
   outside = [];
   page.on("console", (m) => m.type() === "error" && consoleErrors.push(m.text()));
   page.on("pageerror", (error) => consoleErrors.push(error.message));
   page.on("request", (r) => {
-    if (new URL(r.url()).hostname !== "localhost") outside.push(r.url());
+    const { origin, pathname } = new URL(r.url());
+    const api = pathname.startsWith("/api/") && elsewhere().origin;
+    if (origin !== (api || baseURL)) outside.push(r.url());
   });
   await page.goto("/");
 });
 test.afterEach(({ page }) => {
-  expect(outside, "the browser must only talk to its own origin").toEqual([]);
+  expect(outside, "the browser must only talk to its page and its API").toEqual([]);
   expect(page.context().pages()).toHaveLength(1);
 });
 
@@ -248,23 +252,34 @@ test("opening evidence makes no request, and clearing deletes the session", asyn
   await expect.poll(() => calls).toContain("DELETE /api/v1/sessions/current");
 });
 
-test("refreshing deletes the session on the server", async ({ page, request }) => {
+/** Opens a session, and returns a check that the server no longer knows it. */
+const opensSession = async (page: Page, request: APIRequestContext) => {
   const opened = page.waitForResponse((r) => r.url().endsWith("/api/v1/sessions"));
   await showAddress(page, "https://www.example.com/");
   const { token } = await (await opened).json();
   await expect(page.getByRole("heading", { name: "The address you entered" })).toBeVisible();
+  const preview = `${elsewhere().origin ?? ""}/api/v1/preview/url`;
+  const use = () =>
+    request.post(preview, {
+      headers: { Authorization: `Bearer ${token}` },
+      data: { url: "https://www.example.com/" },
+    });
+  return () => expect.poll(async () => (await use()).status()).toBe(401);
+};
+
+test("refreshing deletes the session on the server", async ({ page, request }) => {
+  const isGone = await opensSession(page, request);
   await page.reload();
   await expect(page.getByLabel("Or paste an address")).toHaveValue("");
-  await expect
-    .poll(async () => {
-      const response = await request.post("/api/v1/preview/url", {
-        headers: { Authorization: `Bearer ${token}` },
-        data: { url: "https://www.example.com/" },
-      });
-      return response.status();
-    })
-    .toBe(401);
+  await isGone();
   expect(await page.evaluate(() => localStorage.length + sessionStorage.length)).toBe(0);
+});
+
+test("closing the tab deletes the session on the server", async ({ page, context, request }) => {
+  await context.newPage(); // the browser stays open
+  const isGone = await opensSession(page, request);
+  await page.close({ runBeforeUnload: true });
+  await isGone();
 });
 
 test("the whole flow works from the keyboard", async ({ page, isMobile }) => {
@@ -289,8 +304,18 @@ test("start page is accessible", async ({ page }) => {
   await noProblems(page);
 });
 
+test("a page on an address that was not reviewed gets no answers", async ({ page, baseURL }) => {
+  test.skip(!elsewhere().origin, "needs the API on another origin");
+  await page.goto(baseURL!.replace("localhost", "other.localhost"));
+  outside = [];
+  await showAddress(page, "https://www.example.com/");
+  await expect(page.locator("#input-problem")).toContainText("can't be reached");
+  expect(consoleErrors.join()).toContain("blocked by CORS policy");
+});
+
 test("no backend setting is built into the page", () => {
-  const files = readdirSync("dist", { recursive: true, withFileTypes: true });
+  const folder = elsewhere().folder ?? "dist";
+  const files = readdirSync(folder, { recursive: true, withFileTypes: true });
   const built = files.filter((file) => file.isFile());
   expect(built.length).toBeGreaterThan(3);
   for (const file of built)

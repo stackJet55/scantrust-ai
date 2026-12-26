@@ -1,3 +1,11 @@
 # Roadmap
 
-Phase 1 builds local QR/URL validation, shared schemas, evidence fixtures and deterministic mock reports. Phase 2 adds safe network tools, database and async execution (code complete, open items in phase-2-verification.md). Phase 3 adds Gemini manual function calling, validator/fallback, acceptance verification and deployment. Frontend is a separate track after contracts stabilize. See github-issues.md for dependencies.
+| Phase | Builds | State |
+|---|---|---|
+| 1 | Local QR and address checks, shared contracts, policy engine, simulated reports | Complete |
+| Web app | Input, permissions, progress and report on the real API | Complete |
+| 2 | PostgreSQL, separate worker, safe outbound path, DNS, destination, registration and VirusTotal checks | Code complete, live checks off |
+| 3 | Gemini as an optional planner, validation and fallback, acceptance matrix, AWS packages, frozen API | [Release candidate](release-candidate.md), waiting for review |
+| Release | Staging, acceptance scenarios repeated there, production, `v1.0.0` | Needs the [open items](acceptance-matrix.md#open-items) |
+
+The tasks and their dependencies are in [github-issues.md](github-issues.md).

@@ -25,7 +25,7 @@ class Settings:
     worker_heartbeat_seconds: float = 5
     cleanup_seconds: float = 60
     log_retention_days: int = 7
-    http_user_agent: str = "QRShield/0.2"
+    http_user_agent: str = "QRShield/1.0"
     # Live checks stay off until the resolver, and what it keeps, has been recorded.
     resolver_name: str = ""
     resolver_addresses: tuple[str, ...] = ()
@@ -149,7 +149,7 @@ class Settings:
             worker_heartbeat_seconds=float(text("WORKER_HEARTBEAT_SECONDS", "5")),
             cleanup_seconds=float(text("CLEANUP_INTERVAL_SECONDS", "60")),
             log_retention_days=int(text("LOG_RETENTION_DAYS", "7")),
-            http_user_agent=text("HTTP_USER_AGENT", "QRShield/0.2"),
+            http_user_agent=text("HTTP_USER_AGENT", cls.http_user_agent),
             resolver_name=text("DNS_RESOLVER_PROVIDER"),
             resolver_addresses=items("DNS_RESOLVER_ADDRESSES"),
             resolver_notice=text("DNS_RESOLVER_NOTICE"),

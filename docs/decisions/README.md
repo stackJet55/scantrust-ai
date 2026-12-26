@@ -8,6 +8,7 @@
 - [0006 What each provider learns](0006-provider-disclosures.md)
 - [0007 Packaging and deployment on AWS](0007-aws-deployment.md)
 - [0008 Reading QR codes with zxing-cpp](0008-qr-decoder.md)
+- [0009 How the web app reaches the API](0009-web-app-address.md)
 
 All of them are proposals until the team approves them.
 
