@@ -85,7 +85,7 @@ measured.
 | Minute job: 43,200 short runs, about 6,500 GB-seconds | Inside the free amount |
 | 10 alarms and 7 metrics per stage | First 10 of each free in an account. With two stages about $2.20 |
 | 1 or 2 secrets per stage | $0.40 each |
-| Images, about 0.33 GB for the first and less for later ones | $0.10 per GB |
+| Images, about 0.25 GB for the first and less for later ones | $0.10 per GB |
 | Log lines | First 5 GB free, then $0.50 per GB |
 | Supabase, VirusTotal and Gemini | Not included. The plans have not been chosen |
 

@@ -7,6 +7,7 @@
 - [0005 Gemini as an optional planner](0005-gemini.md)
 - [0006 What each provider learns](0006-provider-disclosures.md)
 - [0007 Packaging and deployment on AWS](0007-aws-deployment.md)
+- [0008 Reading QR codes with zxing-cpp](0008-qr-decoder.md)
 
 All of them are proposals until the team approves them.
 

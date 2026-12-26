@@ -18,11 +18,12 @@ import urllib.request
 from pathlib import Path
 from uuid import uuid4
 
+import httpx2
 import pytest
 import trustme
 
 from tests.conftest import SCENARIO
-from tests.helpers import Api, FunctionUrl, qr_png
+from tests.helpers import Api, FunctionUrl, grown, image_bytes, qr_pixels, qr_png
 
 IMAGE = os.environ.get("TEST_IMAGE", "")
 pytestmark = pytest.mark.skipif(not IMAGE, reason="TEST_IMAGE is not set")
@@ -189,6 +190,25 @@ def test_simulated_checks_cannot_run_in_production(containers, name):
     answer = function({})
     assert answer["errorMessage"] == "FIXTURE_SCENARIO must not be set in production"
     docker("rm", "-f", containers.names.pop())
+
+
+def test_the_largest_image_passes_through_a_container_that_cannot_write(containers):
+    """IN-02, PR-04. The same image as an ordinary web server. AWS Lambda refuses such a request."""
+    containers.start("web", "--read-only", "-p", "127.0.0.1::8000", "-e", "APP_ENV=test",
+                     "--entrypoint", "python", IMAGE, "-m", "uvicorn", "app.main:create_app",
+                     "--factory", "--host", "0.0.0.0")  # fmt: skip  # noqa: S104
+    container = containers.names[-1]
+    with pytest.raises(AssertionError, match="No usable temporary directory"):
+        docker("exec", container, "python", "-c", "import tempfile; tempfile.TemporaryFile()")
+    address = f"http://{docker('port', container, '8000')}"
+    until(lambda: urllib.request.urlopen(f"{address}/api/v1/health", timeout=5))  # noqa: S310
+    with httpx2.Client(base_url=address, timeout=30) as client:
+        api = Api(client)
+        for kind in ("PNG", "JPEG", "WEBP"):
+            picture = image_bytes(qr_pixels("https://bit.ly/qr-demo"), kind)
+            for size, status in ((10_485_760, 200), (10_485_761, 413)):
+                answer = api.upload(grown(picture, size), f"image/{kind.lower()}")
+                assert answer.status_code == status, (kind, size, answer.text)
 
 
 def test_an_uploaded_code_is_investigated_by_the_worker_function(api, containers):

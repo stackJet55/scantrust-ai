@@ -3,6 +3,8 @@
 import base64
 import io
 import json
+import struct
+import zlib
 
 import cv2
 import numpy as np
@@ -48,6 +50,25 @@ def image_bytes(pixels: np.ndarray, image_format: str = "PNG") -> bytes:
 
 def qr_png(*payloads: str) -> bytes:
     return image_bytes(qr_pixels(*payloads))
+
+
+def grown(image: bytes, size: int) -> bytes:
+    """The same picture in a valid file of exactly this size, filled up with metadata."""
+    missing = size - len(image)
+    if image.startswith(b"\x89PNG"):
+        body = b"teXt" + bytes(missing - 12)
+        chunk = struct.pack(">I", missing - 12) + body + struct.pack(">I", zlib.crc32(body))
+        return image[:-12] + chunk + image[-12:]
+    if image.startswith(b"RIFF"):
+        filled = image + b"EXIF" + struct.pack("<I", missing - 8) + bytes(missing - 8)
+        return b"RIFF" + struct.pack("<I", size - 8) + filled[8:]
+    comments = b""
+    while missing:
+        # A JPEG comment holds at most 65,533 bytes, and at least its own header must remain.
+        part = missing if missing <= 65_537 else min(65_537, missing - 4)
+        comments += b"\xff\xfe" + struct.pack(">H", part - 2) + bytes(part - 4)
+        missing -= part
+    return image[:2] + comments + image[2:]
 
 
 class Api:

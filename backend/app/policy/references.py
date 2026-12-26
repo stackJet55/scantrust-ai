@@ -9,7 +9,7 @@ from pathlib import Path
 
 import tldextract
 
-from app.policy.loader import REFERENCE_DIR, Policy, ReferenceFile, load_policy
+from app.policy.loader import REFERENCE_DIR, ReferenceFile, ReferenceFiles, load_policy
 
 log = logging.getLogger(__name__)
 
@@ -86,14 +86,14 @@ def _load[T](ref: ReferenceFile, directory: Path, build: type[T]) -> T | None:
     return build(path)
 
 
-def load_references(policy: Policy, directory: Path = REFERENCE_DIR) -> References:
-    """Load each file, or None when it is missing or altered."""
+@lru_cache
+def load_references(files: ReferenceFiles, directory: Path = REFERENCE_DIR) -> References:
+    """Load each file, or None when it is missing, altered or of another version."""
     return References(
-        _load(policy.references.public_suffix_list, directory, SuffixList),
-        _load(policy.references.confusables, directory, Confusables),
+        _load(files.public_suffix_list, directory, SuffixList),
+        _load(files.confusables, directory, Confusables),
     )
 
 
-@lru_cache
 def default_references() -> References:
-    return load_references(load_policy())
+    return load_references(load_policy().references)

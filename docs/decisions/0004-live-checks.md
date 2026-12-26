@@ -37,11 +37,34 @@ minute and 500 a day for each registry.
 - All engines together are one source. They cannot confirm each other.
 - Allowance: 4 a minute and 500 a day, for one dedicated key.
 
-## High risk is not reachable live
+## Who may be used, and who counts as independent
 
-It needs two independent sources, and only one is connected. The rule still works and is tested with
-fixtures. `SECOND_REPUTATION_ENABLED=true` stops the application from starting until a second source,
-and its independence, is approved.
+Read on 27 December 2026 from the providers' own pages. Terms change, so read them again before
+approving.
+
+- **VirusTotal's public API is not for every project.** It allows 4 requests a minute and 500 a day.
+  It "must not be used in commercial products or services", nor in business workflows that do not
+  contribute new files, and nobody may register several accounts to get more
+  ([source](https://docs.virustotal.com/docs/public-vs-premium-api)). A public release needs a
+  statement that QRShield is not commercial, or the paid API.
+- **High risk is not reachable live.** It needs two independent sources, and only one is connected.
+  The rule still works and is tested with fixtures. `SECOND_REPUTATION_ENABLED=true` stops the
+  application from starting until a second source, and its independence, is approved.
+- **Many obvious second sources are already inside VirusTotal**
+  ([its list](https://docs.virustotal.com/docs/contributors)). Google Safebrowsing, Phishtank,
+  OpenPhish, Spamhaus and Netcraft are on it, URLhaus is not. One of the five can confirm a VirusTotal
+  detection only if VirusTotal's result includes another engine than its own. The adapter now reads
+  the counts only, so it would have to read the engines too.
+
+| Candidate | May we use it? | Gets | Open question |
+|---|---|---|---|
+| [URLhaus](https://urlhaus-api.abuse.ch/) | Free with a key for [not-for-profit purposes](https://abuse.ch/terms-of-use/). Commercial use may need a subscription | Full address | Lists malware downloads, not phishing. An entry has the date it was added, which is often older than 24 hours |
+| [Google Web Risk](https://docs.cloud.google.com/web-risk/docs/lookup-api) | Yes, Google [names it for commercial use](https://developers.google.com/safe-browsing/reference/Appropriate.Usage). [100,000 lookups a month are free](https://cloud.google.com/web-risk/pricing) | Full address | An answer has an expiry time but no date of observation, so the team must decide what counts as current. Google is also inside VirusTotal |
+| [Google Safe Browsing](https://developers.google.com/safe-browsing/terms) | Not commercially. Requires its own wording and a link next to every warning | Full address | Google may share submitted addresses with others. That conflicts with the privacy goals |
+| [PhishTank](https://phishtank.org/api_info.php) | Its pages do not say | Full address | Inside VirusTotal. Its limits are not published |
+
+**Proposal:** URLhaus if QRShield stays non-commercial, otherwise Web Risk, after both open questions
+are settled. Neither is connected.
 
 ## To record before turning anything on
 

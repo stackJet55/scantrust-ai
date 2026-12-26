@@ -1,11 +1,15 @@
+import gc
+import tempfile
+import tracemalloc
 from concurrent.futures import ThreadPoolExecutor
 
+import numpy as np
 import pytest
 from fastapi import BackgroundTasks
 
 from app.contracts.inputs import StartInvestigationRequest
 from app.storage.repository import RecordGone, StorageUnavailable
-from tests.helpers import PREFIX, Api, decisions, qr_png
+from tests.helpers import PREFIX, Api, decisions, grown, image_bytes, qr_pixels, qr_png
 
 URL = "https://www.example.com/"
 
@@ -75,12 +79,34 @@ def test_image_errors(api):
     error(api.call("POST", "/preview/image", files={"other": ("a", b"x")}), 422, "missing_file")
 
 
-def test_upload_limit_end_to_end(api, policy):
-    data = qr_png(URL)
-    exact = data + b"\0" * (policy.limits.image_max_bytes - len(data))
-    assert api.upload(exact).status_code == 200
-    error(api.upload(exact + b"\0"), 413, "file_too_large")
-    error(api.upload(exact + b"\0" * 200_000), 413, "body_too_large")
+@pytest.mark.parametrize("kind", ["PNG", "JPEG", "WEBP"])
+def test_the_largest_image_stays_in_memory(api, policy, monkeypatch, kind):
+    """IN-02, PR-04. A temporary file would persist raw QR bytes, so none can be created here."""
+    monkeypatch.setattr(tempfile, "tempdir", "/nonexistent")
+    limit, declared = policy.limits.image_max_bytes, f"image/{kind.lower()}"
+    assert limit == 10_485_760
+    picture = image_bytes(qr_pixels(URL), kind)
+    assert api.upload(grown(picture, limit), declared).status_code == 200
+    error(api.upload(grown(picture, limit + 1), declared), 413, "file_too_large")
+    error(api.upload(grown(picture, limit + 200_000), declared), 413, "body_too_large")
+
+
+@pytest.mark.parametrize("readable", [True, False])
+def test_image_bytes_are_gone_after_the_answer(api, policy, readable):
+    """PR-04. Success and failure alike."""
+    picture = qr_png(URL) if readable else image_bytes(np.full((50, 50), 255, np.uint8))
+    image = grown(picture, policy.limits.image_max_bytes)
+    api.upload(picture)  # whatever is loaded once is loaded now
+    tracemalloc.start()
+    try:
+        before = tracemalloc.get_traced_memory()[0]
+        assert api.upload(image).status_code == (200 if readable else 422)
+        gc.collect()
+        left, most = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert most - before > len(image)
+    assert left - before < 200_000
 
 
 def test_url_errors_do_not_echo_the_input(api):
@@ -223,11 +249,14 @@ def test_late_worker_writes_are_dropped(api, held, ending):
 
 
 def test_inactivity_deletes_everything(api, app, clock):
+    """FRD section 10. The page reads the status on its own, so only an action is activity."""
     investigation_id = api.start(api.preview(URL)).json()["investigation_id"]
     clock.advance(minutes=29)
-    assert api.status(investigation_id)["report_available"]  # activity extends the session
-    clock.advance(minutes=30)
-    error(api.call("POST", "/preview/url", json={"url": URL}), 401, "invalid_session")
+    error(api.call("POST", "/preview/url", json={"url": "typo"}), 422, "missing_scheme")
+    clock.advance(minutes=29)
+    assert api.status(investigation_id)["report_available"]
+    clock.advance(minutes=1)
+    error(api.call("GET", f"/investigations/{investigation_id}"), 401, "invalid_session")
     with pytest.raises(RecordGone):
         app.state.lifecycle.repository.get_investigation(investigation_id)
 
@@ -272,18 +301,6 @@ def test_storage_outage_uses_the_error_envelope(api, app, monkeypatch):
     monkeypatch.setattr(app.state.lifecycle.repository, "find_session", down)
     body = error(api.call("POST", "/preview/url", json={"url": URL}), 503, "unavailable")
     assert body["retryable"]
-
-
-def test_uploads_never_touch_a_disk(api, monkeypatch):
-    """PR-04. A temporary file would persist raw QR bytes."""
-    import tempfile
-
-    def refuse(*_, **__):
-        raise AssertionError("the upload was written to disk")
-
-    monkeypatch.setattr(tempfile, "_io_open", refuse, raising=False)
-    monkeypatch.setattr(tempfile.SpooledTemporaryFile, "rollover", refuse)
-    assert api.upload(qr_png(URL) + b"\0" * 5_000_000).status_code == 200
 
 
 def test_identifiers_with_nul_match_nothing(api):

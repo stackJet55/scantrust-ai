@@ -1,4 +1,5 @@
 import json
+import re
 
 from app.contracts.reports import Report
 from scripts.export_contract import DOCS, build
@@ -35,3 +36,14 @@ def test_private_fields_are_not_in_the_public_schema():
         "schemas"
     ]
     assert not {"Target", "InvestigationRecord", "PreviewRecord", "SessionRecord"} & set(schemas)
+
+
+def test_the_acceptance_matrix_names_real_tests():
+    repository = DOCS.parents[1]
+    text = (repository / "docs" / "acceptance-matrix.md").read_text(encoding="utf-8")
+    scenarios = text.partition("## Integrated review")[0]
+    assert re.findall(r"^\| ([A-W]) \|", scenarios, re.MULTILINE) == list("ABCDEFGHIJKLMNOPQRSTUVW")
+    for file, name in re.findall(r"`([\w./-]+\.(?:py|ts))::([^`]+)`", text):
+        folder = repository if file.startswith("frontend/") else repository / "backend" / "tests"
+        test = f"def {name}(" if file.endswith(".py") else f'test("{name}"'
+        assert test in (folder / file).read_text(encoding="utf-8"), f"{file} has no test {name}"

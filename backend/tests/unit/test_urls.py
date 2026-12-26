@@ -168,4 +168,4 @@ def test_missing_reference_data_is_not_a_clean_result(inspect):
 
 def test_altered_reference_file_is_refused(policy, tmp_path):
     (tmp_path / "public_suffix_list.dat").write_text("com\n")
-    assert load_references(policy, tmp_path) == References(None, None)
+    assert load_references(policy.references, tmp_path) == References(None, None)

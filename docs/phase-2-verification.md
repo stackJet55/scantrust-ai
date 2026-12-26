@@ -12,7 +12,7 @@ database and no live provider was used.
 | Backend, memory and PostgreSQL stores | 525 passed |
 | Backend as in CI, without a database | 410 passed, 115 skipped (they need a database) |
 | Web app unit tests | 27 passed |
-| Web app browser tests against the real API | 25 passed, 1 skipped |
+| Web app browser tests against the real API | 25 passed, 1 skipped. After the redesigned web app was merged, 8 of them failed. P3-05 fixed that |
 | Ruff, formatting, schema and examples | clean |
 | One API and two separate workers sharing PostgreSQL | 6 simultaneous simulated scans, correct verdicts, about 2 seconds each, clean shutdown |
 
@@ -60,5 +60,5 @@ Paths are under `backend/tests/`.
 | Demonstration on a team-controlled address | The address |
 | Hosted uploads | Team decision on raw QR bytes |
 | High risk with live evidence | An approved, independent second source |
-| Does polling extend a session longer than intended? | Person A, in browser testing |
+| Does polling extend a session longer than intended? | Settled in P3-05: only an action extends it |
 | Tag v0.2.0 | All agreed exits above |

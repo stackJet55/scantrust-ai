@@ -99,7 +99,7 @@ class Bench:
         record = started_record(
             registry, self.references, self.policy, self.clock, url, *more, deny=deny
         )
-        Orchestrator(registry, self.references, self.clock, lambda r: None, **stores).run(record)
+        Orchestrator(registry, self.clock, lambda r: None, **stores).run(record)
         return record
 
     @property

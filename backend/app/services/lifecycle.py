@@ -83,13 +83,14 @@ class Lifecycle:
     def _idle_limit(self) -> timedelta:
         return timedelta(minutes=self.policy.limits.session_inactivity_minutes)
 
-    def authenticate(self, token: str) -> str:
+    def authenticate(self, token: str, renew: bool = True) -> str:
         now = self.clock()
         session = self.repository.find_session(_hash(token), now)
         if session is None:
             sweep(self.repository, now)
             raise ApiError(401, "invalid_session", "The session is missing or has expired.")
-        self.repository.touch_session(session.session_id, now, now + self._idle_limit)
+        if renew:
+            self.repository.touch_session(session.session_id, now, now + self._idle_limit)
         return session.session_id
 
     # Previews

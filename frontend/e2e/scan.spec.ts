@@ -1,5 +1,10 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { crc32 } from "node:zlib";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+
+const withModel = () => test.info().project.name === "with-model";
 
 const showAddress = async (page: Page, url: string) => {
   await page.getByLabel("Or paste an address").fill(url);
@@ -12,8 +17,7 @@ const allowAll = async (page: Page) => {
 };
 
 /** Allow everything, including on each new site, until the report opens. */
-const scanAllowingAll = async (page: Page, url: string) => {
-  await showAddress(page, url);
+const analyzeAllowingAll = async (page: Page) => {
   await expect(page.getByRole("heading", { name: "Choose who may be contacted" })).toBeVisible();
   await allowAll(page);
   await page.getByRole("button", { name: /^Analyze with \d/ }).click();
@@ -25,6 +29,21 @@ const scanAllowingAll = async (page: Page, url: string) => {
     await dialog.getByRole("button", { name: /^Continue with \d/ }).click();
   }
   await expect(limits).toBeVisible();
+};
+
+const scanAllowingAll = async (page: Page, url: string) => {
+  await showAddress(page, url);
+  await analyzeAllowingAll(page);
+};
+
+/** The same picture in a valid PNG file of exactly this size, filled up with metadata. */
+const grown = (path: string, size: number) => {
+  const png = readFileSync(path);
+  const chunk = Buffer.alloc(size - png.length);
+  chunk.writeUInt32BE(chunk.length - 12);
+  chunk.write("teXt", 4);
+  chunk.writeUInt32BE(crc32(chunk.subarray(4, -4)), chunk.length - 4);
+  return Buffer.concat([png.subarray(0, -12), chunk, png.subarray(-12)]);
 };
 
 const noProblems = async (page: Page) => {
@@ -72,6 +91,65 @@ for (const [url, verdict, route] of verdicts) {
   });
 }
 
+test("a QR image of exactly 10 MiB leads to a report, and one byte more is refused", async ({
+  page,
+}) => {
+  const choose = (size: number) =>
+    page.locator("#qr-image").setInputFiles({
+      name: "large.png",
+      mimeType: "image/png",
+      buffer: grown("e2e/fixtures/single-web.png", size),
+    });
+  await choose(10_485_761);
+  await expect(page.getByRole("alert")).toContainText("larger than 10 MiB");
+  await choose(10_485_760);
+  const upload = page.waitForRequest((r) => r.url().endsWith("/preview/image"));
+  await page.getByRole("button", { name: "Show address" }).click();
+  expect(Number(await (await upload).headerValue("content-length"))).toBeGreaterThan(10_485_760);
+  await expect(page.getByRole("heading", { name: "This code points to" })).toBeVisible();
+  await analyzeAllowingAll(page);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("No strong warning observed");
+});
+
+test("one of several codes can be scanned to the end", async ({ page }) => {
+  await page.locator("#qr-image").setInputFiles("e2e/fixtures/mixed-payment-and-web.png");
+  await page.getByRole("button", { name: "Show address" }).click();
+  await page.getByRole("radio", { name: /Web address/ }).check();
+  await analyzeAllowingAll(page);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Suspicious");
+});
+
+test("the report shows what the model suggested, and scans end the same without it", async ({
+  page,
+}) => {
+  test.skip(!withModel(), "needs the model");
+  const panel = (title: RegExp) => page.locator("details").filter({ hasText: title });
+  const steps = panel(/^Every step taken/);
+  const outcome = async () => ({
+    verdict: await page.getByRole("heading", { level: 1 }).innerText(),
+    signs: await panel(/^All 15 warning signs/).textContent(),
+  });
+  await scanAllowingAll(page, "https://bit.ly/qr-demo");
+  await steps.locator("summary").click();
+  await expect(steps).toContainText("AI planning by Simulated Gemini: Done");
+  await expect(steps).toContainText("Suggested 2 checks to run next.");
+  await expect(steps).toContainText("because the link redirected there");
+  const suggested = await outcome();
+
+  await page.getByRole("button", { name: "Clear and start a new scan" }).first().click();
+  await showAddress(page, "https://bit.ly/qr-demo");
+  await allowAll(page);
+  await page.getByRole("checkbox", { name: "Simulated Gemini" }).uncheck();
+  await page.getByRole("button", { name: "Analyze with 6 recipients allowed" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("checkbox", { name: "Simulated Gemini" })).toHaveCount(0);
+  await allowAll(page);
+  await dialog.getByRole("button", { name: /^Continue with \d/ }).click();
+  await steps.locator("summary").click();
+  await expect(steps).not.toContainText("AI planning");
+  expect(await outcome()).toEqual(suggested);
+});
+
 test("a mixed image only lets the web code be chosen", async ({ page }) => {
   await page.locator("#qr-image").setInputFiles("e2e/fixtures/mixed-payment-and-web.png");
   await page.getByRole("button", { name: "Show address" }).click();
@@ -109,7 +187,7 @@ test("a double click never presses what appears next", async ({ page }) => {
   });
   await page.getByLabel("Or paste an address").fill("https://bit.ly/qr-demo");
   await page.getByRole("button", { name: "Show address" }).dblclick();
-  await expect(page.getByRole("checkbox")).toHaveCount(6);
+  await expect(page.getByRole("checkbox")).toHaveCount(withModel() ? 7 : 6);
   for (const box of await page.getByRole("checkbox").all()) await expect(box).not.toBeChecked();
   await allowAll(page);
   await page.getByRole("button", { name: /^Analyze with \d/ }).dblclick();
@@ -209,4 +287,14 @@ test("start page is accessible", async ({ page }) => {
   await expect(page.getByText("Demo mode")).toBeVisible();
   await page.getByText("See what works").click();
   await noProblems(page);
+});
+
+test("no backend setting is built into the page", () => {
+  const files = readdirSync("dist", { recursive: true, withFileTypes: true });
+  const built = files.filter((file) => file.isFile());
+  expect(built.length).toBeGreaterThan(3);
+  for (const file of built)
+    expect(readFileSync(join(file.parentPath, file.name)).includes("only-for-the-backend")).toBe(
+      false,
+    );
 });

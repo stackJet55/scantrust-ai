@@ -47,7 +47,7 @@ def create_app(
         stores.repository, registry, references, policy, clock, id_factory, stores.events
     )
     app.state.events = stores.events
-    app.state.worker = make_worker(settings, stores, registry, references, clock)
+    app.state.worker = make_worker(settings, stores, registry, clock)
     app.state.dispatcher = build_dispatcher(settings, app.state.worker)
     app.add_middleware(
         RequestGuard,

@@ -1,12 +1,13 @@
-"""FRD acceptance scenarios that Phase 1 can show with simulated external evidence.
+"""FRD acceptance scenarios with simulated external evidence.
 
-Scenario letters follow FRD sections 7, 9 and 11. G, H and P are covered in
-tests/unit/test_engine.py. The quota counters and live provider health in T are Phase 2.
+Scenario letters follow FRD sections 7, 9 and 11. docs/acceptance-matrix.md lists the tests for
+every letter, here and elsewhere.
 """
 
 import pytest
+from fastapi.testclient import TestClient
 
-from tests.helpers import qr_png, rule
+from tests.helpers import Api, qr_png, rule
 
 BASE = "https://www.example.com"
 
@@ -157,8 +158,34 @@ def test_o_denying_a_new_site_skips_only_that_site(api):
     assert "You declined" in str(report["missing_checks"])
 
 
-def test_w_policy_and_reference_versions_are_recorded(api, policy):
-    report = api.investigate(f"{BASE}/")
-    assert report["policy_version"] == "P1.1"
-    assert report["reference_versions"]["confusables"] == policy.references.confusables.version
-    assert all(q["reason"] for q in report["questions"])
+def test_w_an_update_changes_only_later_scans(app, policy):
+    """AD-01, RP-01. The new policy also names a look-alike list that is not installed yet."""
+    url = "https://bit.ly/qr-demo"
+    finished, paused, later = (Api(TestClient(app)) for _ in range(3))
+    before = finished.investigate(url)
+    state = paused.status(paused.start(paused.preview(url)).json()["investigation_id"])
+    assert state["status"] == "awaiting_consent"
+
+    shortener = policy.rules["R-07"].model_copy(update={"points": 60})
+    lookalikes = policy.references.confusables.model_copy(
+        update={"version": "18.0.0", "sha256": "0" * 64}
+    )
+    files = policy.references.model_copy(update={"confusables": lookalikes})
+    app.state.lifecycle.policy = policy.model_copy(
+        update={
+            "version": "P1.2",
+            "rules": policy.rules | {"R-07": shortener},
+            "references": files,
+        }
+    )
+    assert paused.answer(state).status_code == 200
+
+    def outcome(report):
+        used = report["policy_version"], report["reference_versions"]["confusables"]
+        return *used, report["score"]["raw"], rule(report, "R-15")["status"]
+
+    during = paused.call("GET", f"/investigations/{state['investigation_id']}/report").json()
+    assert outcome(before) == outcome(during) == ("P1.1", "17.0.0", 35, "not_matched")
+    assert outcome(later.investigate(url)) == ("P1.2", "18.0.0", 85, "not_assessed")
+    path = f"/investigations/{before['investigation_id']}/report"
+    assert finished.call("GET", path).json() == before

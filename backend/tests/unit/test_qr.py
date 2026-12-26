@@ -1,10 +1,13 @@
+import itertools
+import time
+
 import cv2
 import numpy as np
 import pytest
 
 from app.contracts.inputs import CandidateType
 from app.tools.qr import ImageRejected, decode_qr_image, label_payload
-from tests.helpers import image_bytes, qr_pixels, qr_png
+from tests.helpers import grown, image_bytes, qr_pixels, qr_png
 
 URL = "https://example.com/a"
 
@@ -21,6 +24,82 @@ def test_multiple_codes_in_reading_order(policy):
     assert decode_qr_image(data, None, policy.limits) == ["one", "two", "three", "four"]
 
 
+PAYLOADS = [
+    URL,
+    "https://www.example.org/apply?token=" + "ab12" * 30,
+    "upi://pay?pa=someone@bank",
+    "WIFI:S:net;T:WPA;P:secret;;",
+    "BEGIN:VCARD\nFN:A\nTEL:1\nEND:VCARD",
+    "https://пример.example/",
+    "hello",
+]
+
+
+def test_no_code_is_overlooked_next_to_another(policy):
+    """FRD scenario I. The code that is missed could be the dangerous one."""
+    for pair in itertools.permutations(PAYLOADS, 2):
+        data = image_bytes(qr_pixels(*pair, size=200))
+        assert decode_qr_image(data, None, policy.limits) == list(pair)
+
+
+@pytest.mark.parametrize("change", ["rotated", "tilted", "blurred", "light on dark", "see-through"])
+def test_pictures_that_are_not_perfect(policy, change):
+    page = cv2.copyMakeBorder(qr_pixels(URL), 100, 100, 100, 100, cv2.BORDER_CONSTANT, value=255)
+    side = len(page)
+    if change == "rotated":
+        turn = cv2.getRotationMatrix2D((side / 2, side / 2), 33, 1)
+        page = cv2.warpAffine(page, turn, (side, side), borderValue=255)
+    elif change == "tilted":
+        corners = np.float32([[0, 0], [side, 0], [side, side], [0, side]])
+        moved = corners + np.float32([[60, 40], [-20, 0], [0, -50], [30, 0]])
+        page = cv2.warpPerspective(
+            page, cv2.getPerspectiveTransform(corners, moved), (side, side), borderValue=255
+        )
+    elif change == "blurred":
+        page = cv2.GaussianBlur(page, (0, 0), 2)
+    elif change == "light on dark":
+        page = 255 - page
+    else:  # black modules on nothing, as in a logo file
+        page = np.dstack([np.zeros((side, side, 3), np.uint8), 255 - page])
+    assert decode_qr_image(image_bytes(page), None, policy.limits) == [URL]
+
+
+def test_a_code_at_the_edge_is_not_reported_twice(policy):
+    pair = [
+        "https://www.example.org/apply?token=" + "ab12" * 30 + "&campaign=autumn",
+        "https://www.example.org/scholarship?utm_source=poster&utm_medium=print&id=20261227",
+    ]
+    image = image_bytes(qr_pixels(*pair, size=260))
+    assert decode_qr_image(image, None, policy.limits) == pair
+
+
+def test_a_damaged_code_is_reported_next_to_a_readable_one(policy):
+    pixels = qr_pixels(URL, "https://www.example.org/")
+    pixels[110:300, 430:600] = 255
+    assert decode_qr_image(image_bytes(pixels), None, policy.limits) == [URL, None]
+
+
+def test_a_small_code_in_the_largest_image(policy):
+    page = np.full((6320, 6320), 255, np.uint8)
+    page[3000:3400, 4000:4400] = qr_pixels(URL, size=400)
+    assert page.size < policy.limits.image_max_pixels
+    for kind in ("PNG", "JPEG"):
+        assert decode_qr_image(image_bytes(page, kind), None, policy.limits) == [URL]
+
+
+@pytest.mark.parametrize(("scale", "side"), [(6, 1080), (1, 2700)])
+def test_drawn_corners_cannot_stall_the_decoder(policy, scale, side):
+    """Hundreds of shapes that look like the corner of a code once took gigabytes and minutes."""
+    corner = np.full((9, 9), 255, np.uint8)
+    corner[1:8, 1:8], corner[2:7, 2:7], corner[3:6, 3:6] = 0, 255, 0
+    corner = corner.repeat(scale, 0).repeat(scale, 1)
+    repeat = side // len(corner)
+    begun = time.monotonic()
+    with pytest.raises(ImageRejected, match="No readable QR code"):
+        decode_qr_image(image_bytes(np.tile(corner, (repeat, repeat))), None, policy.limits)
+    assert time.monotonic() - begun < 5
+
+
 def test_cropped_quiet_zone(policy):
     code = cv2.QRCodeEncoder.create().encode(URL)
     tight = cv2.resize(code, None, fx=8, fy=8, interpolation=cv2.INTER_NEAREST)
@@ -34,11 +113,14 @@ def rejected(data, declared, limits):
     return caught.value.code, caught.value.status
 
 
-def test_size_limit_is_inclusive(policy):
-    data = qr_png(URL)
-    exact = data + b"\0" * (policy.limits.image_max_bytes - len(data))
-    assert decode_qr_image(exact, "image/png", policy.limits) == [URL]
-    assert rejected(exact + b"\0", "image/png", policy.limits) == ("file_too_large", 413)
+@pytest.mark.parametrize("kind", ["PNG", "JPEG", "WEBP"])
+def test_size_limit_is_inclusive(policy, kind):
+    image, declared = image_bytes(qr_pixels(URL), kind), f"image/{kind.lower()}"
+    exact = grown(image, 10_485_760)
+    assert len(exact) == policy.limits.image_max_bytes == 10_485_760
+    assert decode_qr_image(exact, declared, policy.limits) == [URL]
+    larger = grown(image, 10_485_761) if kind != "WEBP" else exact + b"\0"
+    assert rejected(larger, declared, policy.limits) == ("file_too_large", 413)
 
 
 def test_rejected_content(policy):

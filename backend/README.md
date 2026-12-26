@@ -29,9 +29,10 @@ timed out only once a worker returns or someone opens them.
 
 ## Database tests
 
-They are skipped unless `TEST_DATABASE_URL` is set. Use an isolated database: **every test deletes
-its contents.** Connect as `qrshield_backend`. Set `TEST_DATABASE_ADMIN_URL` to the owner as well to
-test the permissions of other roles. Tests never contact a provider or a scanned address.
+They are skipped unless `TEST_DATABASE_URL` is set. [How to test](../docs/testing-strategy.md) starts
+a throwaway database for them. To use another one, make sure it is isolated: **every test deletes its
+contents.** Connect as `qrshield_backend`. Set `TEST_DATABASE_ADMIN_URL` to the owner as well to test
+the permissions of other roles.
 
 ## Live checks
 

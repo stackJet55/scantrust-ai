@@ -27,9 +27,9 @@ def make_record(policy, references, clock, registry):
     return lambda url: started_record(registry, references, policy, clock, url)
 
 
-def run(record, registry, references, clock, proposer=None):
+def run(record, registry, clock, proposer=None):
     registry = ToolRegistry(registry.all(), planner(proposer) if proposer else None)
-    Orchestrator(registry, references, clock, lambda r: None).run(record)
+    Orchestrator(registry, clock, lambda r: None).run(record)
     return record
 
 
@@ -37,24 +37,24 @@ def by_check(record, check):
     return [a for a in record.actions if a.check == check]
 
 
-def test_no_equivalent_check_runs_twice(make_record, registry, references, clock):
-    record = run(make_record("https://www.example.com/hop/8"), registry, references, clock)
+def test_no_equivalent_check_runs_twice(make_record, registry, clock):
+    record = run(make_record("https://www.example.com/hop/8"), registry, clock)
     keys = [(a.check, a.target_id, a.provider_id, a.attempt) for a in record.actions]
     assert len(keys) == len(set(keys))
     assert len(by_check(record, CheckType.DNS)) == 1  # one host across every hop
     assert len(by_check(record, CheckType.REGISTRATION)) == 1
 
 
-def test_every_follow_up_cites_known_evidence(make_record, registry, references, clock):
-    record = run(make_record("https://www.example.com/"), registry, references, clock)
+def test_every_follow_up_cites_known_evidence(make_record, registry, clock):
+    record = run(make_record("https://www.example.com/"), registry, clock)
     known = {e.evidence_id for e in record.evidence}
     for action in record.actions[1:]:
         assert action.trigger_evidence_ids and set(action.trigger_evidence_ids) <= known
         assert action.purpose
 
 
-def test_transient_failure_is_retried_once(make_record, registry, references, clock):
-    record = run(make_record("https://www.example.com/slow"), registry, references, clock)
+def test_transient_failure_is_retried_once(make_record, registry, clock):
+    record = run(make_record("https://www.example.com/slow"), registry, clock)
     attempts = by_check(record, CheckType.DESTINATION)
     assert [(a.attempt, a.status) for a in attempts] == [
         (1, CheckStatus.TIMED_OUT),
@@ -63,12 +63,12 @@ def test_transient_failure_is_retried_once(make_record, registry, references, cl
 
 
 @pytest.mark.parametrize("path", ["forbidden", "missing", "bad-cert"])
-def test_definitive_results_are_not_retried(make_record, registry, references, clock, path):
-    record = run(make_record(f"https://www.example.com/{path}"), registry, references, clock)
+def test_definitive_results_are_not_retried(make_record, registry, clock, path):
+    record = run(make_record(f"https://www.example.com/{path}"), registry, clock)
     assert len(by_check(record, CheckType.DESTINATION)) == 1
 
 
-def test_a_recovered_retry_is_used(make_record, registry, references, clock):
+def test_a_recovered_retry_is_used(make_record, registry, clock):
     tool = registry.for_check(CheckType.DESTINATION)[0]
     answers = [500, 200]
 
@@ -78,12 +78,12 @@ def test_a_recovered_retry_is_used(make_record, registry, references, clock):
         return [Observation(CheckStatus.COMPLETED, "ok", clock(), value, transient=code >= 500)]
 
     tool.run = answer
-    record = run(make_record("https://www.example.com/"), registry, references, clock)
+    record = run(make_record("https://www.example.com/"), registry, clock)
     assert record.report.accessibility.status_code == 200
     assert not answers
 
 
-def test_deadline_discards_late_results(make_record, registry, references, clock):
+def test_deadline_discards_late_results(make_record, registry, clock):
     record = make_record("https://bit.ly/qr-demo")
     tool = registry.for_check(CheckType.DESTINATION)[0]
     original = tool.run
@@ -94,7 +94,7 @@ def test_deadline_discards_late_results(make_record, registry, references, clock
         return original(target, context)
 
     tool.run = slow
-    run(record, registry, references, clock)
+    run(record, registry, clock)
     assert record.stop_reason == StopReason.DEADLINE
     assert record.status == InvestigationStatus.COMPLETED
     assert record.report.redirects == []
@@ -102,9 +102,7 @@ def test_deadline_discards_late_results(make_record, registry, references, clock
     assert not any(t.masked.startswith("https://www.example.org") for t in record.targets)
 
 
-def test_planner_failure_still_produces_a_report(
-    make_record, registry, references, clock, monkeypatch
-):
+def test_planner_failure_still_produces_a_report(make_record, registry, clock, monkeypatch):
     from app.agent.fallback import plan
 
     def broken(record, tools, now):
@@ -114,7 +112,7 @@ def test_planner_failure_still_produces_a_report(
 
     monkeypatch.setattr("app.agent.orchestrator.plan", broken)
     record = make_record("https://www.example.com/")
-    run(record, registry, references, clock)
+    run(record, registry, clock)
     assert record.stop_reason == StopReason.COORDINATION_FAILURE
     assert record.report.verdict.verdict == "Inconclusive"
     assert {m.check for m in record.report.missing_checks} == {
@@ -123,34 +121,32 @@ def test_planner_failure_still_produces_a_report(
     }
 
 
-def test_tool_crash_becomes_missing_evidence(make_record, registry, references, clock):
+def test_tool_crash_becomes_missing_evidence(make_record, registry, clock):
     def crash(target, context):
         raise RuntimeError("secret detail")
 
     registry.for_check(CheckType.REGISTRATION)[0].run = crash
-    record = run(make_record("https://www.example.com/"), registry, references, clock)
+    record = run(make_record("https://www.example.com/"), registry, clock)
     assert record.report.coverage.status == "Complete"
     assert "secret detail" not in record.report.model_dump_json()
     assert "R-08" in record.report.not_assessed_rules
 
 
-def test_failed_local_inspection_means_not_assessed(
-    make_record, registry, references, clock, monkeypatch
-):
+def test_failed_local_inspection_means_not_assessed(make_record, registry, clock, monkeypatch):
     record = make_record("https://www.example.com/")
 
     def fail(*_):
         raise RuntimeError
 
     monkeypatch.setattr("app.agent.orchestrator.inspect_url", fail)
-    run(record, registry, references, clock)
+    run(record, registry, clock)
     assert record.report.score is None
     assert record.report.verdict.verdict == "Inconclusive"
     assert set(record.report.not_assessed_rules) == set(record.policy.rules)
 
 
-def test_validator_rejects_out_of_scope_proposals(make_record, registry, references, clock):
-    record = run(make_record("https://www.example.com/"), registry, references, clock)
+def test_validator_rejects_out_of_scope_proposals(make_record, registry, clock):
+    record = run(make_record("https://www.example.com/"), registry, clock)
     url, host = record.targets[0].target_id, record.targets[1].target_id
     good = ("ev-001",)
     bad = [
@@ -171,8 +167,8 @@ def test_validator_rejects_out_of_scope_proposals(make_record, registry, referen
     )
 
 
-def test_without_providers_every_external_check_is_missing(make_record, references, clock):
-    record = run(make_record("https://www.example.com/"), ToolRegistry(), references, clock)
+def test_without_providers_every_external_check_is_missing(make_record, clock):
+    record = run(make_record("https://www.example.com/"), ToolRegistry(), clock)
     assert record.report.coverage.status == "Partial"
     assert not record.report.contains_simulated_evidence
     assert {m.check for m in record.report.missing_checks} == set(CheckType) - {
@@ -190,9 +186,9 @@ def trail(record):
     ]
 
 
-def test_essential_checks_run_first(make_record, registry, references, clock):
+def test_essential_checks_run_first(make_record, registry, clock):
     """AG-01. The destination, then its reputation, then confirmation, then everything else."""
-    record = run(make_record("https://www.example.org/conflict"), registry, references, clock)
+    record = run(make_record("https://www.example.org/conflict"), registry, clock)
     checks = [a.check.value for a in record.actions]
     assert checks == [
         "local_inspection", "dns_resolution", "destination_contact", "reputation", "reputation",
@@ -216,14 +212,14 @@ def test_open_questions_shrink_as_answers_arrive(bench):
     ]
 
 
-def test_a_proposer_can_reorder_follow_ups_only(make_record, registry, references, clock):
+def test_a_proposer_can_reorder_follow_ups_only(make_record, registry, clock):
     def registration_first(context):
         picks = [p for p in context.menu if p.check == CheckType.REGISTRATION]
         return [replace(p, purpose="words of the model") for p in picks]
 
     url = "https://www.example.org/conflict"
-    plain = run(make_record(url), registry, references, clock)
-    record = run(make_record(url), registry, references, clock, proposer=registration_first)
+    plain = run(make_record(url), registry, clock)
+    record = run(make_record(url), registry, clock, proposer=registration_first)
     assert set(trail(record)) == set(trail(plain))
     assert trail(record)[:4] == trail(plain)[:4]
     assert record.actions[5].purpose == "Find the age of the domain (R-08, R-09)"
@@ -252,15 +248,15 @@ def crash(context):
         crash,
     ],
 )  # fmt: skip
-def test_a_bad_proposer_changes_nothing(make_record, registry, references, clock, proposer, caplog):
+def test_a_bad_proposer_changes_nothing(make_record, registry, clock, proposer, caplog):
     url = "https://www.example.org/conflict"
-    plain = run(make_record(url), registry, references, clock)
-    record = run(make_record(url), registry, references, clock, proposer=proposer)
+    plain = run(make_record(url), registry, clock)
+    record = run(make_record(url), registry, clock, proposer=proposer)
     assert trail(record) == trail(plain)
     assert "private text" not in caplog.text
 
 
-def test_the_proposer_sees_no_addresses(make_record, registry, references, clock):
+def test_the_proposer_sees_no_addresses(make_record, registry, clock):
     seen = []
 
     def watch(context):
@@ -268,9 +264,9 @@ def test_the_proposer_sees_no_addresses(make_record, registry, references, clock
         return []
 
     record = make_record("https://www.example.org/conflict?token=opensesame")
-    run(record, registry, references, clock, proposer=watch)
+    run(record, registry, clock, proposer=watch)
     record = make_record("https://www.example.org/conflict")
-    run(record, registry, references, clock, proposer=watch)
+    run(record, registry, clock, proposer=watch)
     assert seen
     for text in ("example", "opensesame", "http", "93.184", "fixture"):
         assert text not in "".join(seen)

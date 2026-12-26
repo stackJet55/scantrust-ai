@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from app.agent.context import Planner, Proposer
 from app.config import Settings
 from app.contracts.actions import DataScope
-from app.policy.references import References, default_references
+from app.policy.references import default_references
 from app.security.resolver import NamedResolver, Resolver
 from app.security.transport import SafeClient
 from app.services.dispatch import Dispatcher, LambdaDispatcher, LocalDispatcher, QueueDispatcher
@@ -115,13 +115,11 @@ def make_worker(
     settings: Settings,
     stores: Stores,
     registry: ToolRegistry,
-    references: References,
     clock: Callable[[], datetime] = utc_now,
 ) -> Worker:
     return Worker(
         stores.repository,
         registry,
-        references,
         clock,
         quotas=stores.quotas,
         events=stores.events,
@@ -151,9 +149,8 @@ def build_lambda_dispatcher(settings: Settings) -> LambdaDispatcher:
 
 def build_worker(settings: Settings) -> Worker:
     settings.require_keys()
-    return make_worker(
-        settings, build_stores(settings), build_registry(settings), default_references()
-    )
+    default_references()  # loaded now, so that the first scan does not wait for it
+    return make_worker(settings, build_stores(settings), build_registry(settings))
 
 
 def build_worker_loop(settings: Settings, worker: Worker) -> WorkerLoop:

@@ -276,7 +276,7 @@ def limit(tool, **quota):
     tool.provider = replace(tool.provider, quota=Quota(**quota))
 
 
-def test_exhausted_source_is_skipped_for_another(api, worker):
+def test_exhausted_source_is_skipped_for_another(api, worker, clock, stores):
     """NFR-02: recorded as exhausted, never sent, and another consented source is used."""
     first = tool_for(worker, CheckType.REPUTATION)
     limit(first, per_minute=1, per_day=1)
@@ -290,6 +290,8 @@ def test_exhausted_source_is_skipped_for_another(api, worker):
     lookups = [a["status"] for a in report["actions"] if a["check"] == "reputation"]
     assert calls == [] and lookups == ["quota_exhausted", "unavailable", "completed"]
     assert report["coverage"]["status"] == "Complete"
+    noted = stores.events.latest_by_provider(clock() - timedelta(minutes=1))
+    assert noted[first.provider.provider_id] == "quota"
 
 
 def test_each_attempt_is_charged_and_a_429_stops_the_source(api, worker, clock, stores):

@@ -24,7 +24,7 @@ from app.contracts.reports import InvestigationStatus, StopReason
 from app.engine.coverage import assess_coverage
 from app.engine.facts import build_chain
 from app.engine.report import finalize
-from app.policy.references import References
+from app.policy.references import load_references
 from app.security.redaction import describe_error
 from app.services.consent import options_for, permission
 from app.services.events import Event, EventLog, InMemoryEvents, record_safely
@@ -45,7 +45,6 @@ class Orchestrator:
     def __init__(
         self,
         registry: ToolRegistry,
-        references: References,
         clock: Callable[[], datetime],
         save: Callable[[InvestigationRecord], None],
         quotas: QuotaStore | None = None,
@@ -53,7 +52,6 @@ class Orchestrator:
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self._registry = registry
-        self._references = references
         self._clock = clock
         self._save = save
         self._quotas = quotas or InMemoryQuotas()
@@ -63,6 +61,8 @@ class Orchestrator:
 
     def run(self, record: InvestigationRecord) -> None:
         """Continue until the investigation finishes or needs a new permission."""
+        # An update during a scan changes neither its policy nor its reference data (AD-01).
+        self._references = load_references(record.policy.references)
         try:
             self._close_interrupted(record)
             stop = self._loop(record)

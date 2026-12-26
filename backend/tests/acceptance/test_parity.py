@@ -9,7 +9,7 @@ from app.agent.simulated import call, last_first, reply
 from app.contracts.actions import CheckStatus, CheckType
 from app.tools.base import Observation
 from app.tools.provider_api import ProviderFailed
-from app.tools.simulated import SimulatedLookup
+from app.tools.simulated import SimulatedLookup, SimulatedRegistration
 from tests.conftest import SCENARIO, Clock
 from tests.fake_model import FakeModel, one_at_a_time, planner
 
@@ -75,6 +75,49 @@ def test_every_scenario_ends_the_same_with_and_without_the_model(bench, address)
         record = bench.scan(model(), url=address, more=SITES)
         assert decided(record) == plain, name
         assert sorted(bench.ran) == ran, name
+
+
+# One address for each rule of P1.1.
+MATCHES = {
+    "R-01": "https://www.example.com/" + "a" * 200,
+    "R-02": "https://93.184.215.14/",
+    "R-03": "https://a.b.c.d.example.com/",
+    "R-04": "https://a-b-c-d-e.example.com/",
+    "R-05": "https://www.example.zip/",
+    "R-06": "https://www.example.com/?next=https://www.example.org/",
+    "R-07": "https://bit.ly/qr-demo",
+    "R-08": "https://www.example.net/claim",
+    "R-09": "https://www.example.org/conflict",
+    "R-10": "https://www.example.com/paypal",
+    "R-11": "http://www.example.com/upgrade",
+    "R-12": "https://www.example.com/hop/0",
+    "R-13": "https://www.example.com/bad-cert",
+    "R-14": "https://www.example.org/scholarship",
+    "R-15": "https://paypa1.com/",
+}
+
+
+@pytest.mark.parametrize("rule_id", MATCHES)
+def test_every_rule_counts_the_same_with_and_without_the_model(bench, policy, rule_id):
+    """BR-01, AD-01. The other side of each limit is tested in tests/unit/test_engine.py."""
+    # The watchlist of P1.1 is empty, and no simulated domain is between 30 and 90 days old.
+    lists = policy.lists.model_copy(update={"suffix_watchlist": ("zip",)})
+    bench.policy = policy.model_copy(update={"lists": lists})
+    registration = next(t for t in bench.tools if t.check == CheckType.REGISTRATION)
+    registration.scenario.registration["example.org"] = SimulatedRegistration(age_days=60)
+
+    model = FakeModel(last_first)
+    records = [bench.scan(m, url=MATCHES[rule_id], more=SITES) for m in (None, model.planner())]
+    # A numeric address has no domain to look up, which leaves nothing to choose.
+    assert bool(model.requests) == (rule_id != "R-02")
+    for record in records:
+        rules = {r.rule_id: r for r in record.report.rules}
+        assert rules.keys() == MATCHES.keys()
+        found = rules[rule_id]
+        assert (found.status, found.contribution) == ("matched", policy.rules[rule_id].points)
+        assert found.reason and found.criterion
+        assert any(t.evidence_ids for t in found.targets if t.status == "matched")
+    assert decided(records[0]) == decided(records[1])
 
 
 def test_the_model_does_change_the_order(bench):

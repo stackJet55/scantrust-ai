@@ -11,6 +11,8 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   server: { proxy },
+  // The security headers allow fonts from this site only, not fonts built into the CSS.
+  build: { assetsInlineLimit: (file) => (file.endsWith(".woff2") ? false : undefined) },
   // Preview sends the hosted security headers, so browser tests run under them.
   preview: {
     proxy,

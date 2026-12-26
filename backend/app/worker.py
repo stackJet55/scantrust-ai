@@ -16,7 +16,6 @@ from datetime import datetime
 
 from app.agent.orchestrator import Orchestrator
 from app.contracts.reports import TERMINAL
-from app.policy.references import References
 from app.security.redaction import describe_error
 from app.services.events import EventLog, InMemoryEvents, own_lines_only, record_finish
 from app.services.expiry import finish_overdue
@@ -32,7 +31,6 @@ log = logging.getLogger("app.worker")  # also when this file is run as a program
 class Worker:
     repository: Repository
     registry: ToolRegistry
-    references: References
     clock: Callable[[], datetime]
     quotas: QuotaStore = field(default_factory=InMemoryQuotas)
     events: EventLog = field(default_factory=InMemoryEvents)
@@ -55,7 +53,6 @@ class Worker:
             return None
         orchestrator = Orchestrator(
             self.registry,
-            self.references,
             self.clock,
             lambda r: self.repository.save_investigation(r, self.clock(), lease_id),
             quotas=self.quotas,
