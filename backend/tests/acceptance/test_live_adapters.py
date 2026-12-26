@@ -4,7 +4,7 @@ Only the wire is replaced. Both stores are covered when TEST_DATABASE_URL is set
 """
 
 import json
-from base64 import urlsafe_b64decode
+from base64 import urlsafe_b64decode, urlsafe_b64encode
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
@@ -12,12 +12,15 @@ import pytest
 from fastapi.testclient import TestClient
 
 import app.main
+from app.agent.context import Planner
+from app.agent.gemini import Conversation, connect
 from app.config import Settings
 from app.main import create_app
 from app.tools.base import ToolRegistry
 from app.tools.reputation.virustotal import VirusTotal
 from app.wiring import build_live_registry
 from tests.conftest import SCENARIO
+from tests.fake_model import INFO, FakeModel, one_at_a_time
 from tests.fake_network import PUBLIC, FakeNetwork, http
 from tests.helpers import Api, rule
 
@@ -32,6 +35,9 @@ SETTINGS = Settings(
 )
 
 
+MODEL_HOST = "generativelanguage.googleapis.com"
+
+
 class ScenarioNetwork(FakeNetwork):
     """Serves demo.json the way the real sites and providers would."""
 
@@ -40,7 +46,8 @@ class ScenarioNetwork(FakeNetwork):
         self.clock = clock
         self.scenario = json.loads(SCENARIO.read_text(encoding="utf-8"))
         self.names = dict(self.scenario["dns"])
-        for host in ("www.virustotal.com", "rdap.verisign.com", "rdap.nic.ly",
+        self.model = FakeModel(one_at_a_time)
+        for host in (MODEL_HOST, "www.virustotal.com", "rdap.verisign.com", "rdap.nic.ly",
                      "rdap.publicinterestregistry.org"):  # fmt: skip
             self.names[host] = [PUBLIC]
         self.lookups_by_key = {
@@ -53,6 +60,8 @@ class ScenarioNetwork(FakeNetwork):
     def serve(self, host, request):
         line, *headers = request.decode().split("\r\n")
         path = line.split(" ")[1]
+        if host == MODEL_HOST:
+            return self.model.serve(host, request)
         if host == "www.virustotal.com":
             key = next(h.split(": ")[1] for h in headers if h.startswith("x-apikey"))
             return self.virustotal(path.rsplit("/", 1)[1], self.lookups_by_key[key])
@@ -101,15 +110,18 @@ def network(clock):
 
 @pytest.fixture
 def live(clock, stores, network, monkeypatch):
-    """Build the app on the live registry, optionally with further sources."""
+    """Build the app on the live registry, optionally with further sources or the model."""
 
-    def build(*sources):
+    def build(*sources, model=False):
         client = network.client()
         registry = build_live_registry(SETTINGS, network, client)
         for name, key, group in sources:
             tool = VirusTotal(client, key, "notice")
             tool.provider = replace(tool.provider, provider_id=name, independence_group=group)
             registry = ToolRegistry([*registry.all(), tool])
+        if model:
+            sdk = connect(client, "test-model-id", "model-key")
+            registry.planner = Planner(INFO, lambda: Conversation(sdk, "test-model-id").ask)
         monkeypatch.setattr(app.main, "build_registry", lambda settings: registry)
         application = create_app(SETTINGS, clock=clock, stores=stores)
         application.state.worker.sleep = lambda seconds: None
@@ -262,3 +274,89 @@ def test_live_scan_keeps_secrets_out_of_logs(live, network, caplog):
     service.investigate("https://www.example.com/reset/opensesame?token=s3cr3tvalue")
     for secret in ("opensesame", "s3cr3tvalue", "test-key", "/api/v3/urls"):
         assert secret not in caplog.text
+
+
+# What each recipient learns. docs/decisions/0006 reviews the same requests.
+
+SECRET_SHORT = "https://bit.ly/qr-demo?token=opensesame#start"
+SECRET_FINAL = "https://www.example.org/scholarship?for=alex#form"
+WHEN_AND_WHO = ["server network address", "time of request"]
+AGREED = {
+    "dns-resolver": ["host name", *WHEN_AND_WHO],
+    "destination-site": ["full address", *WHEN_AND_WHO],
+    "rdap.nic.ly": ["registrable domain", *WHEN_AND_WHO],
+    "virustotal": ["full address without the part after #", *WHEN_AND_WHO],
+    INFO.provider_id: list(INFO.fields),
+}
+BASIC = {"User-Agent", "Accept", "Accept-Encoding", "Connection"}
+
+
+@pytest.fixture
+def private_addresses(network):
+    responses = network.scenario["responses"]
+    responses[SECRET_SHORT.partition("#")[0]] = {"status": 301, "location": SECRET_FINAL}
+    responses[SECRET_FINAL.partition("#")[0]] = {"status": 200}
+
+
+def received(network):
+    """Every request by recipient: the first line, the names of the headers and the body."""
+    found = {}
+    for request in network.requests:
+        head, _, body = request.decode().partition("\r\n\r\n")
+        line, *headers = head.split("\r\n")
+        named = dict(h.split(": ", 1) for h in headers)
+        found.setdefault(named.pop("Host"), []).append((line, set(named), body))
+    return found
+
+
+def lookup_line(address):
+    identifier = urlsafe_b64encode(address.partition("#")[0].encode()).decode().rstrip("=")
+    return f"GET /api/v3/urls/{identifier} HTTP/1.1"
+
+
+def test_each_recipient_gets_what_was_agreed_and_no_more(live, network, private_addresses):
+    """PR-01, PR-05, UI-05. No cookies, no referrer, and nobody learns about anyone else."""
+    service = live(model=True)
+    preview = service.preview(SECRET_SHORT)
+    offered = {o["provider_id"]: o["fields"] for o in preview["candidates"][0]["disclosures"]}
+    assert offered == AGREED
+    service.investigate(SECRET_SHORT)
+
+    sent = received(network)
+    questions = sent.pop(MODEL_HOST)
+    assert sent == {
+        "bit.ly": [("GET /qr-demo?token=opensesame HTTP/1.1", BASIC, "")],
+        "www.example.org": [("GET /scholarship?for=alex HTTP/1.1", BASIC, "")],
+        "rdap.nic.ly": [("GET /domain/bit.ly HTTP/1.1", BASIC, "")],
+        "rdap.publicinterestregistry.org": [("GET /rdap/domain/example.org HTTP/1.1", BASIC, "")],
+        "www.virustotal.com": [
+            (lookup_line(SECRET_SHORT), BASIC | {"x-apikey"}, ""),
+            (lookup_line(SECRET_FINAL), BASIC | {"x-apikey"}, ""),
+        ],
+    }
+    assert set(network.lookups) == {*sent, MODEL_HOST}  # the resolver sees names only
+    assert len(questions) > 1
+    for line, headers, body in questions:
+        assert line == "POST /v1/models/test-model-id:generateContent HTTP/1.1"
+        assert headers == BASIC | {"Content-Type", "Content-Length", "x-goog-api-key"}
+        for text in ("bit.ly", "example", "qr-demo", "scholarship", "opensesame", "alex", "http",
+                     "rdap", "virustotal", PUBLIC, "test-key"):  # fmt: skip
+            assert text not in body, text
+
+
+@pytest.mark.parametrize(
+    ("allowed", "contacted", "resolved"),
+    [
+        ("hostname", set(), {"bit.ly"}),
+        ("registrable_domain", {"rdap.nic.ly"}, {"rdap.nic.ly"}),
+        ("investigation_facts", set(), set()),  # nothing is left for the model to choose
+    ],
+)
+def test_one_kind_of_data_never_covers_another(
+    live, network, private_addresses, allowed, contacted, resolved
+):
+    """PR-03, PR-05. Agreeing to share a domain does not share the address."""
+    service = live(model=True)
+    service.investigate(SECRET_SHORT, allow=lambda o: o["data_scope"] == allowed)
+    assert set(received(network)) == contacted and set(network.lookups) == resolved
+    assert b"opensesame" not in b"".join(network.requests)

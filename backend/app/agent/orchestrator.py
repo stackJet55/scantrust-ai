@@ -8,7 +8,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime, timedelta
 
-from app.agent.context import Proposer, planning_context, source_alias
+from app.agent.context import PlanningContext, Proposer, planning_context, source_alias
 from app.agent.fallback import Plan, plan
 from app.agent.validator import Proposal, ProposalRejected, Skip, validate
 from app.contracts.actions import (
@@ -162,25 +162,33 @@ class Orchestrator:
             )
             self._planner = None  # the fixed order serves the rest of this scan
             return []
-        self._proposed = [self._admit(record, menu, answer) for answer in answers]
+        self._proposed = [self._admit(record, menu, view, answer) for answer in answers]
         return [p for p in self._proposed if isinstance(p, Proposal)]
 
     def _admit(
         self,
         record: InvestigationRecord,
         menu: list[Proposal],
+        view: PlanningContext,
         answer: Proposal | ProposalRejected,
     ) -> Proposal | str:
         """The check to run, or the code it is refused with. The model's own words go no further."""
-        sources = {source_alias(record, p.provider_id or ""): p.provider_id for p in menu}
+        used = [p.provider_id for p in menu] + [a.provider_id for a in record.actions]
+        sources = {source_alias(record, name): name for name in used if name}
         try:
             if isinstance(answer, ProposalRejected):
                 raise answer
             asked = replace(answer, provider_id=sources.get(answer.provider_id or ""))
+            # First, so that a guess about anything hidden from the model tells it nothing.
+            if asked.target_id not in {t.target_id for t in view.targets}:
+                raise ProposalRejected("unknown_target")
+            if not {f.evidence_id for f in view.facts}.issuperset(asked.trigger_evidence_ids):
+                raise ProposalRejected("unknown_evidence")
             validate(asked, record, self._registry)
             option = next((p for p in menu if _key(p) == _key(asked)), None)
             if option is None:
-                raise ProposalRejected("not_permitted")
+                allowed = self._decision(record, asked, self._tool(asked)) == Decision.ALLOW
+                raise ProposalRejected("not_needed" if allowed else "not_permitted")
         except ProposalRejected as error:
             log.warning("proposal_refused id=%s code=%s", record.investigation_id, error.code)
             return error.code

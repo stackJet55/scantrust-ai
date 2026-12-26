@@ -4,6 +4,8 @@ from dataclasses import dataclass
 
 from app.agent.catalogue import CATALOGUE
 from app.contracts.actions import CheckStatus, CheckType
+from app.contracts.evidence import Evidence, HttpResponse
+from app.contracts.inputs import Target
 from app.contracts.records import InvestigationRecord
 from app.tools.base import ToolRegistry
 
@@ -47,8 +49,11 @@ def validate(proposal: Proposal, record: InvestigationRecord, registry: ToolRegi
         raise ProposalRejected("unsuitable_target")
     if not proposal.purpose.strip():
         raise ProposalRejected("no_purpose")
-    if not set(proposal.trigger_evidence_ids) <= {e.evidence_id for e in record.evidence}:
+    evidence = {e.evidence_id: e for e in record.evidence}
+    if not set(proposal.trigger_evidence_ids) <= set(evidence):
         raise ProposalRejected("unknown_evidence")
+    if not all(_supports(evidence[i], target, record) for i in proposal.trigger_evidence_ids):
+        raise ProposalRejected("unrelated_evidence")
     if proposal.check != CheckType.LOCAL_INSPECTION and not proposal.trigger_evidence_ids:
         raise ProposalRejected("no_evidence")
     if any(
@@ -62,3 +67,9 @@ def validate(proposal: Proposal, record: InvestigationRecord, registry: ToolRegi
         proposal.provider_id is None or registry.get(proposal.check, proposal.provider_id) is None
     ):
         raise ProposalRejected("unknown_provider")
+
+
+def _supports(item: Evidence, target: Target, record: InvestigationRecord) -> bool:
+    """Evidence about the same site, or the redirect that leads there."""
+    next_id = item.value.location_target_id if isinstance(item.value, HttpResponse) else None
+    return target.site in {record.target(i).site for i in (item.target_id, next_id) if i}

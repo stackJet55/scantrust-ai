@@ -23,3 +23,20 @@ The interface is in `backend/app/agent/context.py`, and Gemini implements it in
 
 The model can change the order of follow-ups. It cannot drop one, add a target, widen a permission or
 delay an essential check. Its own wording is never shown, stored or logged.
+
+### Refusals
+
+Nothing runs for a refused call. The model gets the code with its next request, the log keeps the
+code, and the fixed order goes on. Examples are in `backend/tests/fixtures/model_replies.json`.
+
+| Code | Meaning |
+|---|---|
+| `unknown_function` | The function does not exist. This includes the essential checks and anything about scores, verdicts or permissions. |
+| `unexpected_argument`, `invalid_arguments` | An argument that is not on the list, such as an address, or one that is missing or has the wrong type |
+| `unknown_target`, `unsuitable_target` | The model was never shown this ID, or it is of the wrong kind |
+| `unknown_provider` | The source does not exist for this check |
+| `no_evidence`, `unknown_evidence`, `unrelated_evidence` | No evidence cited, evidence the model was never shown, or evidence about another site that does not lead to the target |
+| `no_purpose` | The reason is empty |
+| `already_ran` | The same check of the same target by the same source has a result |
+| `not_permitted` | The user declined it |
+| `not_needed` | It would answer no open question |

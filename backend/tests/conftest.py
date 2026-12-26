@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from app.agent.orchestrator import Orchestrator
 from app.config import Settings
 from app.main import create_app
 from app.policy.loader import load_policy
@@ -13,8 +14,10 @@ from app.policy.references import default_references
 from app.services.events import InMemoryEvents
 from app.services.quotas import InMemoryQuotas
 from app.storage.repository import InMemoryRepository
+from app.tools.base import ToolRegistry
+from app.tools.simulated import build_simulated_registry
 from app.wiring import Stores
-from tests.helpers import Api
+from tests.helpers import Api, started_record
 
 SCENARIO = Path(__file__).parent / "fixtures" / "scenarios" / "demo.json"
 
@@ -67,6 +70,41 @@ def references():
 @pytest.fixture
 def clock():
     return Clock()
+
+
+class Bench:
+    """Runs scans of the shared scenario without the API, and notes every check that really ran."""
+
+    SHORT, FINAL = "https://bit.ly/qr-demo", "https://www.example.org/scholarship"
+
+    def __init__(self, policy, references, clock) -> None:
+        self.policy, self.references, self.clock = policy, references, clock
+        self.tools = build_simulated_registry(SCENARIO).all()
+        self.ran: list[tuple[str, str]] = []
+        for tool in self.tools:
+            tool.run = self._note(tool.check, tool.run)
+
+    def _note(self, check, run):
+        def noted(target, context):
+            self.ran.append((check.value, target.value))
+            return run(target, context)
+
+        return noted
+
+    def scan(self, model=None, url=SHORT, more=(FINAL,), deny=(), **stores):
+        """Every permission is given except the (provider, site) pairs in `deny`."""
+        self.ran.clear()
+        registry = ToolRegistry(self.tools, model)
+        record = started_record(
+            registry, self.references, self.policy, self.clock, url, *more, deny=deny
+        )
+        Orchestrator(registry, self.references, self.clock, lambda r: None, **stores).run(record)
+        return record
+
+
+@pytest.fixture
+def bench(policy, references, clock):
+    return Bench(policy, references, clock)
 
 
 @pytest.fixture(scope="session")

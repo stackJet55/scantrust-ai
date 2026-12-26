@@ -15,6 +15,7 @@ INFO = ProviderInfo(
     "test-model", "Test model", DataScope.INVESTIGATION_FACTS, ("codes",), "Suggest", "Nothing",
     simulated=True,
 )  # fmt: skip
+PURPOSE = "Check the age of the newly observed domain."
 
 
 def planner(propose: Callable) -> Planner:
@@ -47,7 +48,7 @@ def request_for(option: dict, *evidence: str, call_id: str = "call-1", **changes
         "target_id": option["target_id"],
         "provider_id": option["provider_id"],
         "trigger_evidence_ids": list(evidence),
-        "purpose": "Check the age of the newly observed domain.",
+        "purpose": PURPOSE,
     } | changes
     return call(option["function"], call_id, **arguments)
 
@@ -61,6 +62,11 @@ def last_first(view: dict) -> types.GenerateContentResponse:
         evidence = next(f["evidence_id"] for f in view["facts"] if f["target_id"] in about)
         calls.append(request_for(option, evidence, call_id=f"call-{number}"))
     return reply(*calls)
+
+
+def one_at_a_time(view: dict) -> types.GenerateContentResponse:
+    """The same preferences, waiting for each result before the next request."""
+    return reply(last_first(view).candidates[0].content.parts[0])
 
 
 class FakeModel:

@@ -7,14 +7,10 @@ import pytest
 
 from app.agent.context import Planner
 from app.agent.gemini import SERVICE, Conversation, connect
-from app.agent.orchestrator import Orchestrator
 from app.agent.validator import ProposalRejected
 from app.contracts.actions import CheckStatus, CheckType
 from app.security.transport import OutboundError
-from app.tools.base import ToolRegistry
 from app.tools.provider_api import ProviderFailed
-from app.tools.simulated import build_simulated_registry
-from tests.conftest import SCENARIO
 from tests.fake_model import (
     INFO,
     FakeModel,
@@ -26,28 +22,8 @@ from tests.fake_model import (
     situation,
 )
 from tests.fake_network import PUBLIC, FakeNetwork, http
-from tests.helpers import started_record
 
 HOST = "generativelanguage.googleapis.com"
-SHORT, FINAL = "https://bit.ly/qr-demo", "https://www.example.org/scholarship"
-
-
-@pytest.fixture
-def tools():
-    return build_simulated_registry(SCENARIO).all()
-
-
-@pytest.fixture
-def scan(tools, references, policy, clock):
-    """Run the shared fixture with a model, with every permission given except those in `deny`."""
-
-    def run(model, deny=(), url=SHORT, more=(FINAL,)):
-        registry = ToolRegistry(tools, model)
-        record = started_record(registry, references, policy, clock, url, *more, deny=deny)
-        Orchestrator(registry, references, clock, lambda r: None).run(record)
-        return record
-
-    return run
 
 
 def option(view, check, addresses):
@@ -72,19 +48,17 @@ def age_of_new_domain(view):
     return reply(request_for(chosen, found["evidence_id"]))
 
 
-def test_one_offline_proposal(scan, tools):
+def test_one_offline_proposal(bench):
     """The first example of the specification, section 4."""
     model = FakeModel(age_of_new_domain)
-    lookup, asked = next(t for t in tools if t.check == CheckType.REGISTRATION), []
-    original = lookup.run
-    lookup.run = lambda target, context: asked.append(target.value) or original(target, context)
-    record = scan(model.planner())
+    record = bench.scan(model.planner())
 
     # 1. The proposal passed validation and the mock ran once for that domain.
-    assert asked.count("example.org") == 1
+    assert bench.ran.count(("registration", "example.org")) == 1
     chosen = next(a for a in record.actions if a.check == CheckType.REGISTRATION)
     trigger = next(e for e in record.evidence if e.evidence_id == chosen.trigger_evidence_ids[0])
-    assert trigger.value.status_code == 301 and record.target(chosen.target_id).value in asked
+    assert trigger.value.status_code == 301
+    assert record.target(chosen.target_id).value == "example.org"
 
     # 2. The unknown date is stored, and only the structured result went back to the model.
     outcome = next(e for e in record.evidence if e.evidence_id == chosen.result_ids[0])
@@ -102,26 +76,26 @@ def test_one_offline_proposal(scan, tools):
     assert "age is unknown" in chosen.outcome
 
 
-def test_an_invented_target_runs_nothing(scan, caplog):
+def test_an_invented_target_runs_nothing(bench, caplog):
     """Section 4, step 4: refused, recorded, and the fixed order goes on."""
-    plain = scan(None)
+    bench.scan()
+    plain = list(bench.ran)
 
     def invented(view):
         chosen = option(view, "check_registration", [redirect(view)["leads_to"]])
         return reply(request_for(chosen, redirect(view)["evidence_id"], target_id="tgt-999"))
 
     model = FakeModel(invented)
-    record = scan(model.planner())
-    steps = [(a.check, a.target_id, a.provider_id) for a in record.actions]
-    assert steps == [(a.check, a.target_id, a.provider_id) for a in plain.actions]
+    bench.scan(model.planner())
+    assert bench.ran == plain
     assert "code=unknown_target" in caplog.text
     answer = model.requests[1]["contents"][-1].parts[0].function_response.response
     assert answer["refused"] == "unknown_target" and "facts" not in answer
 
 
-def test_the_request_names_only_permitted_functions_and_ids(scan):
+def test_the_request_names_only_permitted_functions_and_ids(bench):
     model = FakeModel(age_of_new_domain)
-    record = scan(model.planner())
+    record = bench.scan(model.planner())
     request = model.requests[0]
     view = situation(request["contents"])
     config = request["config"]
@@ -141,7 +115,7 @@ def test_the_request_names_only_permitted_functions_and_ids(scan):
     assert 0 < config.http_options.timeout <= 10_000
     assert view["open_questions"] == ["corroboration", "registration", "reputation"]
     final = next(t for t in view["targets"] if "final" in t.get("roles", []))
-    assert record.target(final["target_id"]).value == FINAL
+    assert record.target(final["target_id"]).value == bench.FINAL
 
 
 # Through the real SDK, HTTP and TLS. Only the wire is replaced.
@@ -163,21 +137,21 @@ def bodies(network):
     return b"".join(r.partition(b"\r\n\r\n")[2] for r in network.requests).decode()
 
 
-def test_no_address_name_or_outside_text_is_sent(scan, wire):
+def test_no_address_name_or_outside_text_is_sent(bench, wire):
     planner, network = wire
-    scan(planner)
-    scan(planner, url=SHORT + "?token=opensesame", more=())
+    bench.scan(planner)
+    bench.scan(planner, url=bench.SHORT + "?token=opensesame", more=())
     sent = bodies(network)
     assert len(network.requests) > 2 and "check_registration" in sent
     for text in (*PRIVATE, "opensesame", "inv-", "ses-", "prv-", "model-key"):
         assert text not in sent, text
 
 
-def test_facts_about_a_site_need_their_own_grant(scan, wire):
+def test_facts_about_a_site_need_their_own_grant(bench, wire):
     """PR-05: the other providers may work on example.org, but the model is not told about it."""
     planner, network = wire
     network.answer = FakeModel(last_first).serve
-    record = scan(planner, deny={(INFO.provider_id, "example.org")})
+    record = bench.scan(planner, deny={(INFO.provider_id, "example.org")})
     hidden = {t.target_id for t in record.targets if t.site == "example.org"}
     about = {e.evidence_id for e in record.evidence if e.target_id in hidden}
     assert record.report.verdict.verdict == "Suspicious"  # the scan itself used all of it
@@ -186,9 +160,9 @@ def test_facts_about_a_site_need_their_own_grant(scan, wire):
         assert identifier not in bodies(network), identifier
 
 
-def test_declining_the_model_means_no_request(scan, wire):
+def test_declining_the_model_means_no_request(bench, wire):
     planner, network = wire
-    record = scan(planner, deny={(INFO.provider_id, s) for s in ("bit.ly", "example.org")})
+    record = bench.scan(planner, deny={(INFO.provider_id, s) for s in ("bit.ly", "example.org")})
     assert network.lookups == [] and record.report.score.raw == 35
 
 
@@ -218,10 +192,10 @@ def network():
 
 
 @pytest.fixture
-def views(scan):
+def views(bench):
     """Two real views in a row: one before and one after a refused proposal."""
     seen = []
-    scan(planner(lambda view: seen.append(view) or [ProposalRejected("invalid_arguments")]))
+    bench.scan(planner(lambda view: seen.append(view) or [ProposalRejected("invalid_arguments")]))
     return seen
 
 

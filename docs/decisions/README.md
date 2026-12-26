@@ -5,6 +5,7 @@
 - [0003 Worker, leases and quotas](0003-worker-and-quotas.md)
 - [0004 Live checks and their providers](0004-live-checks.md)
 - [0005 Gemini as an optional planner](0005-gemini.md)
+- [0006 What each provider learns](0006-provider-disclosures.md)
 
 All of them are proposals until the team approves them.
 

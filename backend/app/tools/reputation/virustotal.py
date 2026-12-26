@@ -32,7 +32,11 @@ class VirusTotal(CheckTool):
             provider_id="virustotal",
             name="VirusTotal",
             data_scope=DataScope.EXACT_URL,
-            fields=("full address without the part after #",),
+            fields=(
+                "full address without the part after #",
+                "server network address",
+                "time of request",
+            ),
             purpose=PURPOSE,
             retention_notice=retention_notice,
             # Its engines share one collection, so together they count as one source.

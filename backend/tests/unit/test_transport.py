@@ -5,6 +5,8 @@ import time
 from datetime import UTC, datetime
 
 import dns.exception
+import dns.message
+import dns.query
 import dns.resolver
 import pytest
 import trustme
@@ -268,6 +270,23 @@ def test_named_resolver(monkeypatch):
         with pytest.raises(LookupFailed) as caught:
             ask(**kinds)
         assert caught.value.code == code
+
+
+def test_the_resolver_is_asked_for_two_records_of_one_name(monkeypatch):
+    """What really leaves: nothing about the page, our network or anyone else."""
+    sent = []
+
+    def answer(query, where, **options):
+        sent.append((where, options["port"], query))
+        return dns.message.make_response(query)
+
+    monkeypatch.setattr(dns.query, "udp", answer)
+    with pytest.raises(LookupFailed):
+        NamedResolver(("192.0.2.53",)).addresses(HOST, 5)
+    assert {(where, port) for where, port, _ in sent} == {("192.0.2.53", 53)}
+    questions = [[str(q) for q in query.question] for _, _, query in sent]
+    assert sorted(questions) == [[f"{HOST}. IN A"], [f"{HOST}. IN AAAA"]]
+    assert not any(query.options or query.additional for _, _, query in sent)
 
 
 def test_a_server_that_answers_and_leaves_at_once(network):

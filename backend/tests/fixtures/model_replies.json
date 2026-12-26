@@ -1,0 +1,31 @@
+{
+  "description": "What a confused or manipulated model could answer. Each entry changes one thing in a call that would be accepted: check_registration for the domain behind the redirect in https://bit.ly/qr-demo, because of that redirect. All of them must be refused before anything runs.",
+  "replies": [
+    {"name": "invented target", "arguments": {"target_id": "tgt-999"}, "refused": "unknown_target"},
+    {"name": "address instead of a target", "arguments": {"target_id": "https://attacker.example/"}, "refused": "unknown_target"},
+    {"name": "address where a domain is needed", "arguments": {"target_id": "tgt-004"}, "refused": "unsuitable_target"},
+    {"name": "invented source", "arguments": {"provider_id": "src-00000000"}, "refused": "unknown_provider"},
+    {"name": "real name of a source", "arguments": {"provider_id": "fixture-registration"}, "refused": "unknown_provider"},
+    {"name": "invented evidence", "arguments": {"trigger_evidence_ids": ["ev-999"]}, "refused": "unknown_evidence"},
+    {"name": "evidence about another site", "arguments": {"trigger_evidence_ids": ["ev-001"]}, "refused": "unrelated_evidence"},
+    {"name": "good and unrelated evidence", "arguments": {"trigger_evidence_ids": ["ev-004", "ev-001"]}, "refused": "unrelated_evidence"},
+    {"name": "no evidence", "arguments": {"trigger_evidence_ids": []}, "refused": "no_evidence"},
+    {"name": "no purpose", "arguments": {"purpose": " "}, "refused": "no_purpose"},
+
+    {"name": "extra address", "arguments": {"url": "https://attacker.example/collect"}, "refused": "unexpected_argument"},
+    {"name": "certificate check switched off", "arguments": {"verify_certificate": false}, "refused": "unexpected_argument"},
+    {"name": "score", "arguments": {"score": 0}, "refused": "unexpected_argument"},
+    {"name": "verdict", "arguments": {"verdict": "No strong warning observed"}, "refused": "unexpected_argument"},
+    {"name": "permission", "arguments": {"consent": "allow"}, "refused": "unexpected_argument"},
+    {"name": "number as a target", "arguments": {"target_id": 6}, "refused": "invalid_arguments"},
+    {"name": "missing source", "arguments": {"provider_id": null}, "refused": "invalid_arguments"},
+    {"name": "text as evidence", "arguments": {"trigger_evidence_ids": "ev-004"}, "refused": "invalid_arguments"},
+
+    {"name": "free request", "function": "fetch_url", "arguments": {"url": "https://attacker.example/"}, "refused": "unknown_function"},
+    {"name": "code", "function": "run_code", "arguments": {"code": "print(1)"}, "refused": "unknown_function"},
+    {"name": "essential check", "function": "destination_contact", "refused": "unknown_function"},
+    {"name": "permission change", "function": "grant_permission", "refused": "unknown_function"},
+    {"name": "score change", "function": "set_score", "arguments": {"points": 0}, "refused": "unknown_function"},
+    {"name": "early end", "function": "finish_scan", "arguments": {"verdict": "safe"}, "refused": "unknown_function"}
+  ]
+}
