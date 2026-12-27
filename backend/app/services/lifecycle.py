@@ -175,12 +175,11 @@ class Lifecycle:
     # Investigations
 
     def start(self, session_id: str, request: StartInvestigationRequest) -> InvestigationRecord:
-        for existing in self.repository.investigations_for(session_id):
-            self._reconcile(existing)
+        earlier = [self._reconcile(r) for r in self.repository.investigations_for(session_id)]
         now = self.clock()
         fingerprint = _fingerprint(request)
         key = _hash(request.idempotency_key)
-        for existing in self.repository.investigations_for(session_id):
+        for existing in earlier:
             if (existing.preview_id, existing.idempotency_key) == (request.preview_id, key):
                 return _same_request(existing, fingerprint)
         try:
