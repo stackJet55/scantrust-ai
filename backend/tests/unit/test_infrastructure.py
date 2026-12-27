@@ -42,7 +42,7 @@ def of_type(kind: str) -> dict[str, dict]:
 
 
 FUNCTIONS = of_type("AWS::Lambda::Function")
-KEYS = {"VIRUSTOTAL_API_KEY", "GEMINI_API_KEY"}
+KEYS = {"VIRUSTOTAL_API_KEY", "WEB_RISK_API_KEY", "GEMINI_API_KEY"}
 EXAMPLE = dict(
     line.split("=", 1)
     for line in json.loads((ROOT / "infra/aws/parameters.example.json").read_bytes())
@@ -54,6 +54,8 @@ LIVE = {
     "ResolverNotice": "Keeps nothing",
     "VirusTotal": "true",
     "VirusTotalNotice": "Keeps the address",
+    "WebRisk": "true",
+    "WebRiskNotice": "Keeps the address",
     "Gemini": "true",
     "GeminiModel": "model-1",
     "GeminiNotice": "Keeps nothing",

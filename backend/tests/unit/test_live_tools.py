@@ -8,11 +8,12 @@ import pytest
 
 from app.contracts.actions import CheckStatus, CheckType
 from app.services.consent import options_for
-from app.tools.base import ToolContext
+from app.tools.base import Quota, ToolContext
 from app.tools.dns import DnsCheck
 from app.tools.redirects import DestinationCheck
 from app.tools.registration import registry_lookups
 from app.tools.reputation.virustotal import VirusTotal
+from app.tools.reputation.webrisk import WebRisk
 from app.tools.targets import TargetBook
 from tests.fake_network import PUBLIC, FakeNetwork, http
 
@@ -230,6 +231,13 @@ def ask(network, book, context):
     return run
 
 
+def test_virustotal_gets_no_address_that_is_too_long(network, book, context):
+    tool = VirusTotal(network.client(), "test-key", "notice")
+    seen = tool.run(book.add_url("https://www.example.com/?" + "a" * 7000), context)[0]
+    assert (seen.value, seen.reason_code) == (None, "address_too_long")
+    assert network.requests == []
+
+
 def test_lookup_reads_an_existing_report_and_submits_nothing(network, ask, clock):
     seen = ask(vt(clock))
     assert (seen.status, seen.value.result) == ("completed", "no_match")
@@ -318,3 +326,90 @@ def test_the_key_never_appears_in_results(network, ask, clock, caplog):
     ask(vt(clock))
     ask(None, 401)
     assert "test-key" not in caplog.text and "example.com" not in caplog.text
+
+
+# Google Web Risk
+
+
+@pytest.fixture
+def risk(network, book, context):
+    network.names["webrisk.googleapis.com"] = [PUBLIC]
+
+    def run(body, status=200, url=URL + "#fragment"):
+        network.answer = reply(status, body)
+        tool = WebRisk(network.client(), "risk-key", "notice", Quota(60, 3000))
+        return tool.run(book.add_url(url), context)[0]
+
+    return run
+
+
+def threat(*types):
+    return {"threat": {"threatTypes": list(types), "expireTime": "2026-12-26T13:00:00Z"}}
+
+
+def test_web_risk_asks_once_with_the_key_in_a_header(network, risk, clock):
+    seen = risk({})
+    assert (seen.status, seen.value.result) == ("completed", "no_match")
+    assert seen.observed_at == clock()
+    line, *headers = network.requests[0].decode().split("\r\n")
+    assert line == (
+        "GET /v1/uris:search?threatTypes=SOCIAL_ENGINEERING&threatTypes=MALWARE"
+        "&threatTypes=UNWANTED_SOFTWARE&uri=https%3A%2F%2Fwww.example.com%2Fa%3Fb%3D1 HTTP/1.1"
+    )
+    assert "x-goog-api-key: risk-key" in headers
+    assert network.lookups == ["webrisk.googleapis.com"] and len(network.requests) == 1
+
+
+def test_web_risk_sends_an_address_that_cannot_add_parameters(network, risk):
+    risk({}, url="https://www.example.com/a%20b?x=1&threatTypes=NONE&key=other")
+    line = network.requests[0].decode().split("\r\n")[0]
+    assert line.count("&") == 3 and "&key=" not in line and "a%2520b" in line
+
+
+def test_web_risk_match(risk):
+    seen = risk(threat("MALWARE", "SOCIAL_ENGINEERING"))
+    assert (seen.status, seen.value.result) == ("completed", "detection")
+    assert seen.value.category == "phishing"
+    assert risk(threat("UNWANTED_SOFTWARE")).value.category == "unwanted software"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [None, [], "", {"threat": None}, {"threat": []}, {"error": {"code": 400}}, {"other": 1},
+     threat(), threat("NEW_KIND"), threat("MALWARE", 7), {"threat": {"threatTypes": "MALWARE"}},
+     {"threat": {"expireTime": "2026-12-26T13:00:00Z"}}],
+)  # fmt: skip
+def test_an_unclear_web_risk_answer_is_never_a_clean_result(risk, body):
+    seen = risk(body)
+    assert (seen.status, seen.value, seen.reason_code) == ("unavailable", None, "provider_response")
+
+
+@pytest.mark.parametrize(
+    ("status", "result", "code", "transient"),
+    [
+        (302, "unavailable", "provider_response", False),
+        (400, "unavailable", "provider_response", False),
+        (403, "probe_refused", "provider_refused", False),
+        (404, "unavailable", "provider_response", False),
+        (429, "probe_refused", "provider_rate_limited", False),
+        (503, "unavailable", "provider_unavailable", True),
+    ],
+)
+def test_web_risk_failures(network, risk, clock, status, result, code, transient):
+    seen = risk({}, status)
+    assert (seen.status, seen.reason_code, seen.transient) == (result, code, transient)
+    assert seen.value is None and len(network.requests) == 1
+    assert seen.blocked_until == (clock() + timedelta(minutes=1) if status == 429 else None)
+
+
+def test_web_risk_gets_no_address_that_is_too_long(network, risk):
+    seen = risk({}, url="https://www.example.com/?" + "%" * 4000)
+    assert (seen.value, seen.reason_code) == (None, "address_too_long")
+    assert network.requests == []
+
+
+def test_the_web_risk_key_never_appears_in_results(network, risk, caplog):
+    caplog.set_level("DEBUG")
+    risk(threat("MALWARE"))
+    risk(None, 403)
+    assert "risk-key" not in caplog.text and "example.com" not in caplog.text

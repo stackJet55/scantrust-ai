@@ -9,6 +9,7 @@
 - [0007 Packaging and deployment on AWS](0007-aws-deployment.md)
 - [0008 Reading QR codes with zxing-cpp](0008-qr-decoder.md)
 - [0009 How the web app reaches the API](0009-web-app-address.md)
+- [0010 Google Web Risk as a further reputation source](0010-google-web-risk.md)
 
 All of them are proposals until the team approves them.
 

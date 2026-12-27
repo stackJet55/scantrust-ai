@@ -24,8 +24,8 @@ Run them from the repository root. They need AWS CLI 2.32 or newer and Docker.
 3. Apply the database schema in a Supabase project used by this stage only
    ([infra/database](../database/README.md)).
 4. In the Secrets Manager console, store a secret `qrshield/staging/database` with the key
-   `DATABASE_URL`. If VirusTotal or Gemini is approved, store `qrshield/staging/providers` with
-   `VIRUSTOTAL_API_KEY` or `GEMINI_API_KEY`. Use the console, so no value ends up in a shell history.
+   `DATABASE_URL`. If VirusTotal, Web Risk or Gemini is approved, store `qrshield/staging/providers` with
+   `VIRUSTOTAL_API_KEY`, `WEB_RISK_API_KEY` or `GEMINI_API_KEY`. Use the console, so no value ends up in a shell history.
 5. Look at `ConcurrentExecutions` in `aws lambda get-account-settings`. If it is 1000, set
    `ReservedConcurrency` to 10, because it is what limits the cost of a flood of requests. If it is
    10, the account is new and cannot reserve anything, so leave it at 0.

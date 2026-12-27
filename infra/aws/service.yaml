@@ -36,7 +36,7 @@ Parameters:
     Description: Secret with the JSON key DATABASE_URL, for the restricted role qrshield_backend
   ProviderSecret:
     Type: String
-    Description: Secret with VIRUSTOTAL_API_KEY or GEMINI_API_KEY or both, for the ones that are on
+    Description: Secret with VIRUSTOTAL_API_KEY, WEB_RISK_API_KEY and GEMINI_API_KEY, for the ones that are on
     Default: ""
   SecretsRevision:
     Type: Number
@@ -60,6 +60,19 @@ Parameters:
   VirusTotalNotice:
     Type: String
     Default: ""
+  WebRisk:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+  WebRiskNotice:
+    Type: String
+    Default: ""
+  WebRiskPerMinute:
+    Type: Number
+    Default: 60
+  WebRiskPerDay:
+    Type: Number
+    Default: 3000
   Gemini:
     Type: String
     Default: "false"
@@ -79,13 +92,17 @@ Parameters:
 
 Rules:
   KeysNeedASecret:
-    RuleCondition: !Or [!Equals [!Ref VirusTotal, "true"], !Equals [!Ref Gemini, "true"]]
+    RuleCondition: !Or
+      - !Equals [!Ref VirusTotal, "true"]
+      - !Equals [!Ref WebRisk, "true"]
+      - !Equals [!Ref Gemini, "true"]
     Assertions:
       - Assert: !Not [!Equals [!Ref ProviderSecret, ""]]
-        AssertDescription: VirusTotal and Gemini need ProviderSecret
+        AssertDescription: VirusTotal, Web Risk and Gemini need ProviderSecret
 
 Conditions:
   UseVirusTotal: !Equals [!Ref VirusTotal, "true"]
+  UseWebRisk: !Equals [!Ref WebRisk, "true"]
   UseGemini: !Equals [!Ref Gemini, "true"]
   Reserve: !Not [!Equals [!Ref ReservedConcurrency, 0]]
 
@@ -127,6 +144,10 @@ Resources:
           DNS_RESOLVER_NOTICE: !Ref ResolverNotice
           VT_ENABLED: !Ref VirusTotal
           VT_NOTICE: !Ref VirusTotalNotice
+          WEB_RISK_ENABLED: !Ref WebRisk
+          WEB_RISK_NOTICE: !Ref WebRiskNotice
+          WEB_RISK_PER_MINUTE: !Ref WebRiskPerMinute
+          WEB_RISK_PER_DAY: !Ref WebRiskPerDay
           GEMINI_ENABLED: !Ref Gemini
           GEMINI_MODEL: !Ref GeminiModel
           GEMINI_NOTICE: !Ref GeminiNotice
@@ -166,9 +187,17 @@ Resources:
           DNS_RESOLVER_NOTICE: !Ref ResolverNotice
           VT_ENABLED: !Ref VirusTotal
           VT_NOTICE: !Ref VirusTotalNotice
+          WEB_RISK_ENABLED: !Ref WebRisk
+          WEB_RISK_NOTICE: !Ref WebRiskNotice
+          WEB_RISK_PER_MINUTE: !Ref WebRiskPerMinute
+          WEB_RISK_PER_DAY: !Ref WebRiskPerDay
           VIRUSTOTAL_API_KEY: !If
             - UseVirusTotal
             - !Sub "{{resolve:secretsmanager:${ProviderSecret}:SecretString:VIRUSTOTAL_API_KEY}}"
+            - ""
+          WEB_RISK_API_KEY: !If
+            - UseWebRisk
+            - !Sub "{{resolve:secretsmanager:${ProviderSecret}:SecretString:WEB_RISK_API_KEY}}"
             - ""
           GEMINI_ENABLED: !Ref Gemini
           GEMINI_MODEL: !Ref GeminiModel

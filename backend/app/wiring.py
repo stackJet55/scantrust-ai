@@ -19,6 +19,7 @@ from app.tools.dns import DnsCheck
 from app.tools.redirects import DestinationCheck
 from app.tools.registration import registry_lookups
 from app.tools.reputation.virustotal import VirusTotal
+from app.tools.reputation.webrisk import WebRisk
 from app.tools.simulated import NOTICE, build_simulated_registry
 from app.worker import Worker, WorkerLoop
 
@@ -71,6 +72,10 @@ def build_live_registry(settings: Settings, resolver: Resolver, client: SafeClie
     if settings.virustotal_enabled:
         key, notice = settings.virustotal_api_key, settings.virustotal_notice
         tools.append(VirusTotal(client, key, notice))
+    if settings.web_risk_enabled:  # after VirusTotal, so it is asked only if that settles nothing
+        allowance = Quota(settings.web_risk_per_minute, settings.web_risk_per_day)
+        key, notice = settings.web_risk_api_key, settings.web_risk_notice
+        tools.append(WebRisk(client, key, notice, allowance))
     return ToolRegistry(tools, build_planner(settings, client))
 
 

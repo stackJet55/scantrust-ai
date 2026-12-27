@@ -104,6 +104,26 @@ def test_live_checks_need_their_facts_recorded():
     assert build_registry(settings).for_check("reputation") and "'k'" not in repr(settings)
 
 
+WEB_RISK = {"WEB_RISK_ENABLED": "true", "WEB_RISK_API_KEY": "k3y", "WEB_RISK_NOTICE": "n"}
+
+
+def test_web_risk_is_an_explicit_choice_after_virustotal():
+    from app.wiring import build_registry
+
+    vt = LIVE | {"VT_ENABLED": "true", "VIRUSTOTAL_API_KEY": "k", "VT_NOTICE": "n"}
+
+    def sources(env):
+        return [t.provider for t in build_registry(Settings.from_env(env)).for_check("reputation")]
+
+    off = WEB_RISK | {"WEB_RISK_ENABLED": ""}
+    assert [p.provider_id for p in sources(vt | off)] == ["virustotal"]
+    first, second = sources(vt | WEB_RISK)
+    assert (first.provider_id, second.provider_id) == ("virustotal", "google-web-risk")
+    assert first.independence_group == second.independence_group
+    assert (second.quota.per_minute, second.quota.per_day) == (60, 3000)
+    assert "k3y" not in repr(Settings.from_env(vt | WEB_RISK))
+
+
 GEMINI = {
     "GEMINI_ENABLED": "true",
     "GEMINI_API_KEY": "k3y",
@@ -164,6 +184,11 @@ def test_building_the_app_does_not_load_the_model_sdk():
         LIVE | {"VT_ENABLED": "true", "VT_NOTICE": "n"},
         LIVE | {"VT_ENABLED": "true", "VIRUSTOTAL_API_KEY": "k"},
         LIVE | {"VT_ENABLED": "yes"},
+        WEB_RISK,
+        LIVE | WEB_RISK | {"WEB_RISK_API_KEY": ""},
+        LIVE | WEB_RISK | {"WEB_RISK_NOTICE": ""},
+        LIVE | WEB_RISK | {"WEB_RISK_PER_DAY": "0"},
+        LIVE | WEB_RISK | {"WEB_RISK_PER_MINUTE": "9", "WEB_RISK_PER_DAY": "8"},
         GEMINI,
         LIVE | GEMINI | {"GEMINI_API_KEY": ""},
         LIVE | GEMINI | {"GEMINI_NOTICE": ""},
