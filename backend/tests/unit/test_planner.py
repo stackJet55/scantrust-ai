@@ -346,3 +346,39 @@ def test_an_invalid_certificate_can_be_the_reason(bench):
     record = bench.scan(planner(choose), url="http://www.example.com/upgrade", more=())
     age = by_check(record, CheckType.REGISTRATION)[0]
     assert age.purpose == f"{AGE}, because its certificate is not valid"
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://192.168.1.1/",
+        "http://[fd00::1]/",
+        "http://localhost/admin",
+        "http://intranet/",
+        "http://printer.local/",
+        "http://wiki.corp.internal/",
+        "http://private.example.net/",
+    ],
+)
+def test_private_addresses_reach_no_reputation_source(make_record, registry, clock, url):
+    """Even with permission, because the address would tell the source about a private network."""
+    registry.for_check(CheckType.DNS)[0].scenario.dns["private.example.net"] = ["10.0.0.7"]
+    record = run(make_record(url), registry, clock)
+    lookups = by_check(record, CheckType.REPUTATION)
+    assert [(a.provider_id, a.status) for a in lookups] == [(None, CheckStatus.POLICY_BLOCKED)]
+
+
+def test_a_public_ip_address_is_still_looked_up(make_record, registry, clock):
+    record = run(make_record("http://8.8.8.8/"), registry, clock)
+    assert all(a.provider_id for a in by_check(record, CheckType.REPUTATION))
+    assert by_check(record, CheckType.REPUTATION)
+
+
+def test_declining_only_dns_is_named_as_the_reason(make_record, registry, clock):
+    record = make_record("https://www.example.com/")
+    dns = registry.for_check(CheckType.DNS)[0].provider.provider_id
+    for consent in record.consents:
+        if consent.provider_id == dns:
+            consent.decision = "deny"
+    contact = by_check(run(record, registry, clock), CheckType.DESTINATION)[0]
+    assert "you declined the DNS check" in contact.outcome
