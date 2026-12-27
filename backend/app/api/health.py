@@ -48,14 +48,24 @@ def health(request: Request) -> Health:
     for check, found in providers.items():
         state, detail = _check_health(found, seen)
         capabilities.append(Capability(name=check.value, state=state, detail=detail))
-    impaired = any(c.state != "available" for c in capabilities)
+    impaired = any(c.state in ("degraded", "unavailable") for c in capabilities)
+    # Silence is not a fault. The model is optional, so its silence says nothing about the service.
+    unproven = any(
+        c.state == "unknown" and c.name != CheckType.AI_PLANNING.value for c in capabilities
+    )
     if not registry.planner:  # a choice, not a fault, so it does not count
         detail = "Switched off. Checks follow a fixed order"
         capabilities.append(
             Capability(name=CheckType.AI_PLANNING.value, state="unavailable", detail=detail)
         )
     return Health(
-        status="unavailable" if not stored else "degraded" if impaired else "available",
+        status="unavailable"
+        if not stored
+        else "degraded"
+        if impaired
+        else "unknown"
+        if unproven
+        else "available",
         service="qrshield-backend",
         version=request.app.version,
         # A scan can run from input to report. Capabilities say which checks it can use.

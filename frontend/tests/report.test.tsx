@@ -34,6 +34,25 @@ test("next steps are told once, in the backend's order, and only when there are 
   expect(screen.queryByRole("heading", { name: "What to do next" })).not.toBeInTheDocument();
 });
 
+test("an inconclusive report says what the source answered about the final address", () => {
+  const { final } = examples.noWarning;
+  const reason = "The source has no report about this address. That is not a clean result.";
+  show({
+    ...examples.noWarning,
+    verdict: { ...examples.noWarning.verdict, verdict: "Inconclusive" },
+    missing_checks: [
+      {
+        check: "reputation",
+        provider_id: "VirusTotal",
+        masked_target: final!.masked,
+        status: "unavailable",
+        reason,
+      },
+    ],
+  });
+  expect(screen.getByText(`VirusTotal: ${reason}`)).toBeInTheDocument();
+});
+
 test("a missing score is not shown as zero", () => {
   show({ ...examples.allDeclined, score: null });
   expect(screen.getByText("Not assessed", { selector: "p" })).toBeInTheDocument();

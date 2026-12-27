@@ -7,7 +7,7 @@
   "response": {
     "status": 200,
     "body": {
-      "status": "degraded",
+      "status": "unknown",
       "service": "qrshield-backend",
       "version": "1.0.0-rc.1",
       "investigation_ready": true,

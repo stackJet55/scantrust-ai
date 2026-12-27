@@ -3,7 +3,7 @@ import { Steps } from "@/components/Steps";
 import { useState } from "react";
 import { Permissions } from "./Permissions";
 import type { Problem } from "./useScan";
-import type { Candidate, Preview } from "@/api/types";
+import type { Candidate, DisclosureOption, Preview } from "@/api/types";
 import { Address } from "@/components/Address";
 import { Message } from "@/components/Message";
 import { ScreenTitle } from "@/components/ScreenTitle";
@@ -21,6 +21,16 @@ type Props = {
 
 const NOTHING: ReadonlySet<string> = new Set();
 
+/** The recipients a complete result still needs. One allowed recipient per kind of check is enough. */
+function neededButOff(options: DisclosureOption[], allowed: ReadonlySet<string>): string[] {
+  const kinds = new Map<string, DisclosureOption[]>();
+  for (const option of options)
+    if (option.essential) kinds.set(option.check, [...(kinds.get(option.check) ?? []), option]);
+  return [...kinds.values()]
+    .filter((same) => !same.some((option) => allowed.has(option.disclosure_id)))
+    .map((same) => same.map((option) => option.provider_name).join(" or "));
+}
+
 function title(preview: Preview, usable: number) {
   if (preview.candidates.length > 1)
     return usable ? "Choose the code to check" : "None of these codes can be checked";
@@ -35,6 +45,7 @@ export function PreviewScreen({ preview, busy, problem, onAnalyze, onRestart }: 
   const [chosenId, setChosenId] = useState(several ? null : candidates[0]?.candidate_id);
   const [allowed, setAllowed] = useState(NOTHING);
   const chosen = candidates.find((c) => c.candidate_id === chosenId && c.selectable);
+  const off = chosen ? neededButOff(chosen.disclosures, allowed) : [];
 
   return (
     <main className="flow shell">
@@ -136,6 +147,15 @@ export function PreviewScreen({ preview, busy, problem, onAnalyze, onRestart }: 
         )}
       </div>
       <div className="decision-bar">
+        {off.length > 0 && (
+          <Message tone="info">
+            <p className="text-sm">
+              <strong>Not allowed:</strong> {off.join(", ")}. Without{" "}
+              {off.length > 1 ? "these checks" : "this check"}, the result will normally be
+              Inconclusive.
+            </p>
+          </Message>
+        )}
         {problem && (
           <Message tone="error" className="mt-6">
             {problem.message}
