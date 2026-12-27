@@ -340,9 +340,9 @@ def states(api):
 def test_health_follows_what_providers_did(api, worker, clock, stores):
     for tool in worker.registry.all():
         tool.provider = replace(tool.provider, simulated=False)
-    assert states(api)["dns_resolution"] == "unknown"
+    assert (states(api)["dns_resolution"], states(api)["overall"]) == ("unknown", "unknown")
     worker.run(start(api))
-    assert states(api)["dns_resolution"] == "available"
+    assert (states(api)["dns_resolution"], states(api)["overall"]) == ("available", "available")
     dns = tool_for(worker, CheckType.DNS)
     dns.run = lambda *_: [
         Observation(CheckStatus.UNAVAILABLE, "x", clock(), reason_code="resolver_failure")
@@ -350,7 +350,7 @@ def test_health_follows_what_providers_did(api, worker, clock, stores):
     worker.run(start(api))
     assert (states(api)["dns_resolution"], states(api)["overall"]) == ("degraded", "degraded")
     clock.advance(minutes=16)
-    assert states(api)["dns_resolution"] == "unknown"
+    assert (states(api)["dns_resolution"], states(api)["overall"]) == ("unknown", "unknown")
 
 
 def test_health_reports_a_lost_store(api, app, monkeypatch):

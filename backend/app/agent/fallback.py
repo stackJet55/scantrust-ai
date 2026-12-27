@@ -17,6 +17,7 @@ from app.engine.facts import (
     features_by_target,
     is_detection,
 )
+from app.security.destination import is_public_address
 from app.tools.base import CheckTool, ToolRegistry
 
 _NOT_CONFIGURED = Skip(
@@ -27,6 +28,13 @@ _NOT_COVERED = Skip(
     "not_covered",
     "No configured provider can answer this for the address.",
 )
+_NOT_PUBLIC = Skip(
+    CheckStatus.POLICY_BLOCKED,
+    "non_public_address",
+    "The address is not on the public internet, so it was not sent to a reputation source.",
+)
+# Names that only mean something inside one computer or network (RFC 6761, 6762, 8375 and ICANN).
+_LOCAL_NAMES = ("localhost", "local", "internal", "home.arpa")
 
 
 @dataclass
@@ -144,6 +152,11 @@ def _destination(
     elif lookup.value is not None:
         yield contact
     else:
+        reason = f"The site was not contacted. {lookup.reason}"
+        if lookup.status == CheckStatus.DECLINED:  # the user may well have allowed the site itself
+            reason = (
+                "The site was not contacted, because you declined the DNS check it needs first."
+            )
         yield Proposal(
             contact.check,
             contact.target_id,
@@ -153,7 +166,7 @@ def _destination(
             Skip(
                 lookup.status,
                 lookup.reason_code or lookup.status.value,
-                f"The site was not contacted. {lookup.reason}",
+                reason,
             ),
         )
 
@@ -178,6 +191,21 @@ def _registration(
             )
 
 
+def _is_public(record: InvestigationRecord, url: Target) -> bool:
+    """False for an address of a private network. It would tell a source about that network."""
+    if url.is_ip:
+        return is_public_address(url.host.strip("[]"))
+    name = url.host.rstrip(".")
+    if "." not in name or any(name.endswith(f".{local}") for local in _LOCAL_NAMES):
+        return False
+    host = _related(record, TargetScope.HOST, url.host)
+    return not any(
+        e.status == CheckStatus.POLICY_BLOCKED and e.reason_code == "non_public_address"
+        for e in record.evidence
+        if e.target_id == url.target_id or (host and e.target_id == host.target_id)
+    )
+
+
 def _reputation(
     record: InvestigationRecord,
     registry: ToolRegistry,
@@ -199,6 +227,12 @@ def _reputation(
             yield Proposal(
                 CheckType.REPUTATION, url.target_id, None, (inspection,),
                 "Check for existing reports about this address", _NOT_CONFIGURED,
+            )  # fmt: skip
+            continue
+        if not _is_public(record, url):
+            yield Proposal(
+                CheckType.REPUTATION, url.target_id, None, (inspection,),
+                "Check for existing reports about this address", _NOT_PUBLIC,
             )  # fmt: skip
             continue
         results = [e for e in usable if e.target_id == url.target_id]

@@ -9,6 +9,7 @@ and no live provider has been contacted.
 | The website, and every site it redirects to | Path and query of the address, at its host and port | Confirm where the link ends | Decided by the website |
 | Domain registry | The registrable domain | Find the domain's age | Decided by the registry |
 | VirusTotal | The full address without the part after `#`, encoded in the path, and our API key | Look for an existing report | `VT_NOTICE`, not supplied yet |
+| Google Web Risk, if on ([0010](0010-google-web-risk.md)) | The full address without the part after `#`, and our API key in a header | Look for the address on Google's threat lists | `WEB_RISK_NOTICE`, not supplied yet |
 | Gemini | IDs, codes and numbers ([0005](0005-gemini.md)), and our API key | Suggest the next check | `GEMINI_NOTICE`, not supplied yet |
 
 Everyone also sees the server's network address and the time of the request. Web requests carry the

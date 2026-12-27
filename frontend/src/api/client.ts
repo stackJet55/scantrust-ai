@@ -12,6 +12,8 @@ import type {
 
 const REQUEST_TIMEOUT_MS = 20_000;
 const UPLOAD_TIMEOUT_MS = 90_000;
+/** The host in front of the backend may refuse a larger request, and the browser hides why. */
+const LARGE_UPLOAD_BYTES = 4_000_000;
 
 export class ApiError extends Error {
   constructor(
@@ -66,10 +68,23 @@ export class ApiClient {
     return this.inSession<Preview>("/preview/url", { method: "POST", json: { url }, signal });
   }
 
-  previewImage(file: File, signal?: AbortSignal) {
+  async previewImage(file: File, signal?: AbortSignal) {
     const body = new FormData();
     body.append("file", file);
-    return this.inSession<Preview>("/preview/image", { method: "POST", body, signal });
+    try {
+      return await this.inSession<Preview>("/preview/image", { method: "POST", body, signal });
+    } catch (error) {
+      const refused = error instanceof ApiError && error.unreachable && this.token !== null;
+      if (!refused || file.size <= LARGE_UPLOAD_BYTES) throw error;
+      throw new ApiError(
+        0,
+        "upload_failed",
+        "The image did not get through. It may be too large for this server. Try one under 4 MB, " +
+          "or paste the address instead.",
+        null,
+        true,
+      );
+    }
   }
 
   start(request: StartRequest, signal?: AbortSignal) {

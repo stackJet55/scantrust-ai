@@ -108,7 +108,7 @@ The aim is a report within 10 seconds, without the time a user takes to answer.
 | Item | Owner | Blocks |
 |---|---|---|
 | Review of this page and of the additions to the API | A and B | Candidate |
-| Approval of FRD Draft 1.1, policy P1.1 and decisions 0001 to 0009 | A, B and C | Candidate |
+| Approval of FRD Draft 1.1, policy P1.1 and decisions 0001 to 0010 | A, B and C | Candidate |
 | Hosted images above 4.5 MB: choose an option in [0001](decisions/0001-hosted-storage.md) | A, B and C | Release |
 | DNS resolver and its notice | B and C | Every live check |
 | VirusTotal: eligibility, notice, field mapping, key | B and C | Live reputation |

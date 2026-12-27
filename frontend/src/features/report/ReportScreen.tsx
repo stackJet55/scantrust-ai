@@ -21,7 +21,7 @@ import { ModuleMark } from "@/components/ModuleMark";
 import { ScreenTitle } from "@/components/ScreenTitle";
 import { Steps } from "@/components/Steps";
 import { Button } from "@/components/ui/button";
-import { STOP_REASON, VERDICT, formatTime } from "@/lib/labels";
+import { STOP_REASON, VERDICT, formatTime, sourceName } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 import "@/styles/report.css";
 
@@ -82,6 +82,16 @@ export function ReportScreen({ report, providers, onRestart }: Props) {
   const stoppedEarly = !["all_questions_resolved", "no_permitted_action"].includes(
     report.stop_reason,
   );
+  // The engine's reason says that a lookup is missing. This adds what each source said about it.
+  const lookups =
+    verdict.verdict === "Inconclusive"
+      ? report.missing_checks.filter(
+          (missing) =>
+            missing.check === "reputation" &&
+            missing.provider_id &&
+            missing.masked_target === report.final?.masked,
+        )
+      : [];
   return (
     <main className={cn("shell report flow", look.band)}>
       <Steps current={3} />
@@ -120,6 +130,11 @@ export function ReportScreen({ report, providers, onRestart }: Props) {
           <ScreenTitle>{verdict.verdict}</ScreenTitle>
           <p className="guidance">{verdict.guidance}</p>
           <p className="verdict-reason">{verdict.reason}</p>
+          {lookups.map((lookup) => (
+            <p key={lookup.provider_id} className="verdict-reason">
+              {sourceName(lookup.provider_id, providers)}: {lookup.reason}
+            </p>
+          ))}
           <p className="destination-summary">
             {report.final
               ? "Final domain"

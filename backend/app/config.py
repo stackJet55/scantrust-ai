@@ -33,6 +33,12 @@ class Settings:
     virustotal_enabled: bool = False
     virustotal_api_key: str = field(default="", repr=False)
     virustotal_notice: str = ""
+    # A further reputation source. Off until its use is approved (docs/decisions/0010).
+    web_risk_enabled: bool = False
+    web_risk_api_key: str = field(default="", repr=False)
+    web_risk_notice: str = ""
+    web_risk_per_minute: int = 60
+    web_risk_per_day: int = 3000  # 93,000 in the longest month, below the free 100,000
     # Optional. A scan gives the same result without it.
     gemini_enabled: bool = False
     gemini_api_key: str = field(default="", repr=False)
@@ -72,6 +78,8 @@ class Settings:
         """For a process that runs checks. An API with a separate worker never needs a key."""
         if self.virustotal_enabled and not self.virustotal_api_key:
             raise ValueError("VT_ENABLED needs VIRUSTOTAL_API_KEY where checks run")
+        if self.web_risk_enabled and not self.web_risk_api_key:
+            raise ValueError("WEB_RISK_ENABLED needs WEB_RISK_API_KEY where checks run")
         if self.gemini_enabled and not (self.gemini_api_key or self.fixture_scenario):
             raise ValueError("GEMINI_ENABLED needs GEMINI_API_KEY where checks run")
 
@@ -98,6 +106,12 @@ class Settings:
             raise ValueError("FIXTURE_SCENARIO and live checks must not be mixed")
         if self.virustotal_enabled and not (self.live and self.virustotal_notice):
             raise ValueError("VT_ENABLED needs VT_NOTICE and a DNS resolver")
+        if self.web_risk_enabled and not (self.live and self.web_risk_notice):
+            raise ValueError("WEB_RISK_ENABLED needs WEB_RISK_NOTICE and a DNS resolver")
+        if not 1 <= self.web_risk_per_minute <= self.web_risk_per_day:
+            raise ValueError(
+                "WEB_RISK_PER_MINUTE and WEB_RISK_PER_DAY must be at least 1, in order"
+            )
         if not re.fullmatch(r"[\x21-\x7e]+", self.http_user_agent):
             raise ValueError("HTTP_USER_AGENT must be one plain product name")
 
@@ -132,7 +146,7 @@ class Settings:
             return value == "true"
 
         if switch("SECOND_REPUTATION_ENABLED"):
-            raise ValueError("No second reputation source has been approved for this release")
+            raise ValueError("No independent reputation source has been approved for this release")
         scenario = text("FIXTURE_SCENARIO")
         # An unset APP_ENV is treated as production, so fixtures need an explicit opt-in.
         return cls(
@@ -156,6 +170,11 @@ class Settings:
             virustotal_enabled=switch("VT_ENABLED"),
             virustotal_api_key=text("VIRUSTOTAL_API_KEY"),
             virustotal_notice=text("VT_NOTICE"),
+            web_risk_enabled=switch("WEB_RISK_ENABLED"),
+            web_risk_api_key=text("WEB_RISK_API_KEY"),
+            web_risk_notice=text("WEB_RISK_NOTICE"),
+            web_risk_per_minute=int(text("WEB_RISK_PER_MINUTE", "60")),
+            web_risk_per_day=int(text("WEB_RISK_PER_DAY", "3000")),
             gemini_enabled=switch("GEMINI_ENABLED"),
             gemini_api_key=text("GEMINI_API_KEY"),
             gemini_model=text("GEMINI_MODEL"),

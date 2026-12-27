@@ -23,7 +23,9 @@ function HealthStatus({ health }: { health: HealthState }) {
       ? "Unavailable"
       : health.fixture_mode
         ? "Demo mode"
-        : STATE[health.status];
+        : health.status === "unknown"
+          ? "Status unknown"
+          : STATE[health.status];
   return (
     <Popover.Root>
       <Popover.Trigger className="health">
@@ -109,11 +111,9 @@ export function Header({ health, onRetry }: { health: HealthState; onRetry: () =
       ) : (
         typeof health !== "string" &&
         !health.fixture_mode &&
-        health.status !== "available" && (
+        health.status === "degraded" && (
           <div className="service-notice" role="status">
-            {health.status === "degraded"
-              ? "Some outside services are unavailable."
-              : "The status of outside services is unknown."}
+            Some outside services are unavailable.
           </div>
         )
       )}

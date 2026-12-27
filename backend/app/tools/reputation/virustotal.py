@@ -56,6 +56,12 @@ class VirusTotal(CheckTool):
             )
         except ProviderFailed as failure:
             return [failure.observation]
+        except UrlRejected:  # encoding can make a very long address longer than a request may be
+            return [
+                no_result(
+                    context.now(), "address_too_long", "The address is too long for this source."
+                )
+            ]
         if status == 404:
             return [
                 no_result(

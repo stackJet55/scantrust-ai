@@ -146,6 +146,7 @@ test("the report shows what the model suggested, and scans end the same without 
   await page.getByRole("checkbox", { name: "Simulated Gemini" }).uncheck();
   await page.getByRole("button", { name: "Analyze with 6 recipients allowed" }).click();
   const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("checkbox", { name: "Simulated Gemini" })).toHaveCount(0);
   await allowAll(page);
   await dialog.getByRole("button", { name: /^Continue with \d/ }).click();

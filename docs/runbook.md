@@ -125,7 +125,8 @@ From at least 20 scans on staging, with every permission given at the start.
 ## Where to look
 
 - **`/api/v1/health`** says for each check whether it is available, degraded, unavailable or unknown.
-  Unknown means that nobody has used it in the last 15 minutes. A provider that is down never stops
+  Unknown means that nobody has used it in the last 15 minutes. That alone never makes the service
+  degraded, and the website shows no warning for it. A provider that is down never stops
   the service: scans go on without it and say so in the report.
 - **The log group `/qrshield/<stage>`** holds one line per check, finished scan and minute job, for
   seven days. A line has codes, IDs and numbers, and never an address. To follow one scan, search for

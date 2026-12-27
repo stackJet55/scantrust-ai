@@ -18,7 +18,7 @@
       "verdict": {
         "verdict": "Inconclusive",
         "decision_row": 3,
-        "reason": "Essential information is missing. The site was not contacted. You declined this check. The final address is not confirmed, so it could not be looked up.",
+        "reason": "Essential information is missing. The site was not contacted, because you declined the DNS check it needs first. The final address is not confirmed, so it could not be looked up.",
         "guidance": "Not enough is known to judge this link. Check it with the organization directly, or try the scan again."
       },
       "score": {
@@ -39,7 +39,7 @@
           {
             "check": "destination_resolution",
             "satisfied": false,
-            "reason": "The site was not contacted. You declined this check.",
+            "reason": "The site was not contacted, because you declined the DNS check it needs first.",
             "evidence_ids": [
               "ev-003"
             ]
@@ -62,7 +62,7 @@
       "final": null,
       "last_confirmed": null,
       "redirects": [],
-      "resolution": "The site was not contacted. You declined this check.",
+      "resolution": "The site was not contacted, because you declined the DNS check it needs first.",
       "accessibility": {
         "state": "unknown",
         "status_code": null
@@ -123,7 +123,7 @@
         {
           "kind": "source_unavailable",
           "title": "Check not completed: destination contact",
-          "explanation": "The site was not contacted. You declined this check.",
+          "explanation": "The site was not contacted, because you declined the DNS check it needs first.",
           "rule_id": null,
           "contribution": 0,
           "masked_targets": [
@@ -540,7 +540,7 @@
           "provider_id": "destination-site",
           "masked_target": "https://www.example.com/",
           "status": "declined",
-          "reason": "The site was not contacted. You declined this check."
+          "reason": "The site was not contacted, because you declined the DNS check it needs first."
         },
         {
           "check": "registration",
@@ -585,7 +585,7 @@
           "question_id": "destination",
           "text": "Is the final destination confirmed?",
           "status": "unanswerable",
-          "reason": "The site was not contacted. You declined this check.",
+          "reason": "The site was not contacted, because you declined the DNS check it needs first.",
           "evidence_ids": [
             "ev-003"
           ]
@@ -710,7 +710,7 @@
           "result_ids": [
             "ev-003"
           ],
-          "outcome": "The site was not contacted. You declined this check."
+          "outcome": "The site was not contacted, because you declined the DNS check it needs first."
         },
         {
           "action_id": "act-004",
@@ -854,7 +854,7 @@
           "status": "declined",
           "value": null,
           "reason_code": "declined",
-          "reason": "The site was not contacted. You declined this check.",
+          "reason": "The site was not contacted, because you declined the DNS check it needs first.",
           "simulated": false,
           "rule_contributions": {}
         },

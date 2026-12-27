@@ -21,6 +21,7 @@ from app.contracts.reports import InvestigationStatus, StopReason
 from app.engine.report import finalize
 from app.storage.repository import ActiveInvestigation, RecordGone, StaleWrite
 from app.tools.targets import TargetBook
+from tests.conftest import needs_database
 
 URL = "https://www.example.com/a?token=private"
 
@@ -327,3 +328,85 @@ def test_answered_permission_requeues_the_scan(repository, make, clock):
     repository.save_investigation(record, clock())
     resumed = repository.claim("b", clock(), 20)
     assert resumed.pending_consent is None and resumed.revision == record.revision + 1
+
+
+def test_a_new_request_takes_the_place_of_the_pending_one(repository, make, clock):
+    repository.start_investigation(make(), clock())
+    record = repository.claim("a", clock(), 20)
+    record.status = InvestigationStatus.AWAITING_CONSENT
+    for request_id in ("prm-002", "prm-003"):
+        record.pending_consent = PendingConsent(
+            request_id=request_id, requested_at=clock(), reason="new site", options=[]
+        )
+        repository.save_investigation(record, clock())
+        assert repository.get_investigation("inv-1").pending_consent.request_id == request_id
+
+
+postgres_only = pytest.mark.parametrize(
+    "repository", [pytest.param("postgres", marks=needs_database)], indirect=True
+)
+
+
+@pytest.fixture
+def round_trips(monkeypatch):
+    """Counts the times a connection waits for the server. BEGIN and COMMIT count too."""
+    from psycopg import Connection
+
+    trips = []
+    for name in ("execute", "_exec_command"):
+        original = getattr(Connection, name)
+
+        def counted(self, *args, original=original, name=name, **kwargs):
+            trips.append(name)
+            return original(self, *args, **kwargs)
+
+        monkeypatch.setattr(Connection, name, counted)
+    return trips
+
+
+@postgres_only
+def test_a_far_database_is_asked_rarely(repository, make, clock, round_trips):
+    """Each round trip to a database in another region costs a scan a noticeable time."""
+
+    def cost(action):
+        round_trips.clear()
+        result = action()
+        return result, len(round_trips)
+
+    scan = make()
+    _, start = cost(lambda: repository.start_investigation(scan, clock()))
+    record, claim = cost(lambda: repository.claim("a", clock(), 20))
+    add_work(record, clock())
+    _, save = cost(lambda: repository.save_investigation(record, clock(), "a"))
+    _, read = cost(lambda: repository.get_investigation("inv-1"))
+    assert (start, claim, save, read) == (5, 5, 1, 1)
+
+
+@postgres_only
+def test_a_connection_the_server_closed_is_replaced(repository, database, clock):
+    with database.single() as first, database.single() as second:
+        lost = first.info.backend_pid
+        second.execute("select pg_terminate_backend(%s, 1000)", (lost,))
+    for _ in range(4):
+        assert repository.find_session("hash", clock()) is None
+        with database.single() as db:
+            assert db.info.backend_pid != lost
+
+
+@postgres_only
+def test_only_an_idle_connection_is_tested_first(repository, database, clock, monkeypatch):
+    from psycopg_pool import ConnectionPool
+
+    from app.storage import postgres
+
+    real, tested = ConnectionPool.check_connection, []
+    monkeypatch.setattr(
+        ConnectionPool, "check_connection", lambda c: (tested.append(c), real(c))[1]
+    )
+    repository.find_session("hash", clock())
+    tested.clear()
+    repository.find_session("hash", clock())
+    assert not tested
+    monkeypatch.setattr(postgres, "IDLE_SECONDS", -1)
+    repository.find_session("hash", clock())
+    assert tested

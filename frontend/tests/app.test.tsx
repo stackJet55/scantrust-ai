@@ -62,6 +62,20 @@ describe("input", () => {
     expect(screen.getByText("code.png")).toBeInTheDocument();
   });
 
+  test.each([
+    [6_200_000, "too large for this server"],
+    [50_000, "Check your connection"],
+  ])("an upload of %i bytes that gets no answer says why", async (bytes, message) => {
+    fakeBackend({ "POST /preview/image": "offline" });
+    const user = userEvent.setup();
+    render(<App />);
+    const file = new File(["x"], "code.png", { type: "image/png" });
+    Object.defineProperty(file, "size", { value: bytes });
+    await user.upload(screen.getByLabelText(/Choose image/), file);
+    await user.click(screen.getByRole("button", { name: "Show address" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+  });
+
   test("an unreadable image must be uploaded again", async () => {
     fakeBackend({ "POST /preview/image": failure(422, "no_qr_found", "No readable QR code.") });
     const user = userEvent.setup();
@@ -114,6 +128,24 @@ describe("permissions", () => {
     expect(backend.calls.find((c) => c.path === "/investigations")!.body).toMatchObject({
       grants: [{ disclosure_id: option.disclosure_id, decision: "allow" }],
     });
+  });
+
+  test("the needed recipients that are off are named, and one source per kind is enough", async () => {
+    fakeBackend(happy());
+    const user = await toPreview();
+    const warning = () => screen.queryByText(/normally be Inconclusive/);
+    const options = examples.preview.candidates[0]!.disclosures.filter((o) => o.essential);
+    options.forEach((o) => expect(warning()).toHaveTextContent(o.provider_name));
+    expect(warning()).toHaveTextContent(
+      "source A or Simulated reseller of source A or Simulated source B",
+    );
+    expect(screen.getByRole("button", { name: "Analyze without outside checks" })).toBeEnabled();
+    await user.click(screen.getByRole("checkbox", { name: "Simulated source B" }));
+    expect(warning()).not.toHaveTextContent("Simulated source");
+    for (const { check, provider_name } of options)
+      if (check !== "reputation")
+        await user.click(screen.getByRole("checkbox", { name: provider_name }));
+    expect(warning()).not.toBeInTheDocument();
   });
 
   test("a lost reply is retried with the same key; new choices get a new key", async () => {
@@ -237,6 +269,23 @@ describe("cleanup", () => {
 });
 
 describe("health", () => {
+  test.each([
+    ["available", false],
+    ["unknown", false],
+    ["degraded", true],
+  ] as const)("a live service that is %s warns of a fault: %s", async (status, warns) => {
+    fakeBackend({
+      "GET /health": { body: { ...examples.health, fixture_mode: false, status } },
+    });
+    render(<App />);
+    if (warns) expect(await screen.findByText(/services are unavailable/)).toBeInTheDocument();
+    else {
+      if (status === "unknown")
+        expect(await screen.findByText("Status unknown")).toBeInTheDocument();
+      expect(screen.queryByText(/outside services/)).not.toBeInTheDocument();
+    }
+  });
+
   test("an unreachable service is announced and can be retried", async () => {
     fakeBackend({ "GET /health": ["offline", { body: examples.health }] });
     const user = userEvent.setup();
