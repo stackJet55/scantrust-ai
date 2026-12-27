@@ -8,6 +8,8 @@ FROM ghcr.io/astral-sh/uv:0.11.17@sha256:03bdc89bb9798628846e60c3a9ad19006c8c3c7
 
 FROM public.ecr.aws/lambda/python:3.12@sha256:ac81fb445707cc12a7779355c6665683dbe1b52df528b67d87965cce11726fc1 AS lambda
 
+RUN dnf --releasever=2023.12.20261219 -y upgrade && dnf clean all
+
 FROM lambda AS dependencies
 # Compiled files make a cold start faster. Lambda cannot write them later.
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_NO_INSTALLER_METADATA=1
