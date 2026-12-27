@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass
 
 import zxingcpp
-from PIL import Image, ImageOps
+from PIL import Image, ImageChops, ImageOps
 
 from app.contracts.inputs import CandidateType
 from app.policy.loader import Limits
@@ -16,6 +16,11 @@ _FORMATS = {"image/png": "PNG", "image/jpeg": "JPEG", "image/webp": "WEBP"}
 # Searching takes longer the more shapes look like the corner of a code, and thousands of them fit
 # into a large image. Up to this size the worst case takes seconds, and photos lose no codes.
 SCANNED_PIXELS = 4_000_000
+# A picture full of tiny drawn corners has strong contrast almost everywhere. It is searched at half
+# the size, which takes a quarter of the time. Photos and pages of small print stay below the share.
+BUSY_PIXELS = 2_000_000
+BUSY_SHARE = 0.4
+BUSY_CONTRAST = 16  # corners fainter than this are not found
 
 # A JPEG may paint the whole picture again and again, and each time takes only 80 bytes. Real ones
 # do it about 10 times. The other limit is far above what the largest picture needs.
@@ -104,15 +109,15 @@ def _load_grayscale(data: bytes, image_format: str, limits: Limits) -> Image.Ima
                 or max(width, height) > limits.image_max_side
             ):
                 raise ImageRejected("dimensions_too_large", "The image has too many pixels.")
-            scale = min(1, math.sqrt(SCANNED_PIXELS / (width * height)))
-            size = max(1, round(width * scale)), max(1, round(height * scale))
+            size = _reduced(image.size, SCANNED_PIXELS)
             image.draft("L", size)  # JPEG can be decoded at a smaller size straight away
             gray = image.convert("L")
             if image.has_transparency_data:
                 on_white = Image.new("L", image.size, "white")
                 on_white.paste(gray, mask=image.convert("RGBA").getchannel("A"))
                 gray = on_white
-            return gray if gray.size == size else gray.resize(size, reducing_gap=2)
+            gray = gray if gray.size == size else gray.resize(size, reducing_gap=2)
+            return gray.resize(_reduced(size, BUSY_PIXELS)) if _is_busy(gray) else gray
     except ImageRejected:
         raise
     except Exception:
@@ -120,6 +125,18 @@ def _load_grayscale(data: bytes, image_format: str, limits: Limits) -> Image.Ima
         raise ImageRejected(
             "corrupt_image", "The image is damaged and could not be read."
         ) from None
+
+
+def _reduced(size: tuple[int, int], pixels: int) -> tuple[int, int]:
+    width, height = size
+    scale = min(1, math.sqrt(pixels / (width * height)))
+    return max(1, round(width * scale)), max(1, round(height * scale))
+
+
+def _is_busy(gray: Image.Image) -> bool:
+    """Whether neighboring pixels differ strongly in a large part of the picture."""
+    steps = ImageChops.difference(gray, ImageChops.offset(gray, 1, 0)).histogram()
+    return sum(steps[BUSY_CONTRAST:]) > BUSY_SHARE * sum(steps)
 
 
 def _detect(gray: Image.Image) -> list[str | None]:

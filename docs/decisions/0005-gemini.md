@@ -14,6 +14,8 @@ It is off unless `GEMINI_ENABLED=true`. Then it is asked only if all of these ar
 - The user allowed Gemini for a site of the scan.
 - The essential checks that may run now are done.
 - At least two permitted follow-ups are waiting. With one there is nothing to choose.
+- There is time for its answer and for every waiting follow-up, 10 seconds each. Otherwise a model that
+  does not answer could take the time of a check, and with it a warning.
 - It was asked fewer than three times in this scan, and every answer so far was useful.
 
 After an error, a refusal, a timeout or an answer with nothing usable in it, the fixed order serves

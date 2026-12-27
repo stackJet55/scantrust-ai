@@ -20,7 +20,7 @@ def maintain(
     repository: Repository,
     quotas: QuotaStore,
     events: EventLog,
-    restart: Callable[[str], None],
+    restart: Callable[[str], bool],
     now: datetime,
     retention_days: int = 7,
 ) -> dict[str, int]:
@@ -33,8 +33,7 @@ def maintain(
     sweep_diagnostics(events, quotas, now, retention_days)
     finished = finish_overdue(repository, events, now)
     abandoned = repository.unclaimed(now, queued_before=now - START_TIME)
-    for investigation_id in abandoned:
-        restart(investigation_id)
-    counts = {"expired": expired, "finished": finished, "restarted": len(abandoned)}
+    restarted = sum([restart(investigation_id) for investigation_id in abandoned])
+    counts = {"expired": expired, "finished": finished, "restarted": restarted}
     log.info("maintenance %s", " ".join(f"{k}={v}" for k, v in counts.items()), extra=counts)
     return counts

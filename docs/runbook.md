@@ -146,7 +146,7 @@ Every alarm sends one email when it starts and one when it is over.
 | `worker-slow` | One in twenty runs takes more than 10 seconds | Look for the slowest `check` and `provider` in the log (`duration_ms`). |
 | `throttled` | Too many functions ran at once | See [Too many requests](#too-many-requests). |
 | `minute-job-stopped` | **Expired data stays stored.** The minute job has not succeeded for 5 minutes | Search the log for errors of the `maintenance` function. Expired sessions cannot be read even now, but restore the job quickly: it is what deletes them. |
-| `scans-failing` | A scan stopped on an internal error | Search for `coordination_failure`, `report_failed` or `finish_failed`. Each has the file and line. |
+| `scans-failing` | A scan stopped on an internal error, or its worker could not be called | Search for `coordination_failure`, `report_failed` or `finish_failed`. Each has the file and line. `dispatch_failed` names the reason from AWS: check that the worker function exists and that the API may call it. |
 | `scans-late` | At least 5 scans reached 90 seconds within an hour | A few are visitors who never answered. If `api-slow` or `provider-failing` is on too, start there. |
 | `allowance-used-up` | A provider allowance is used up | Nothing to repair. `/health` shows when it is back. If it happens daily, ask for a higher allowance. |
 | `provider-failing` | An outside provider failed at least 5 times in 15 minutes | Check the provider's status page. If it lasts, turn that provider off and deploy. |

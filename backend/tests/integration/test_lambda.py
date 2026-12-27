@@ -149,6 +149,9 @@ def test_a_start_that_could_not_call_the_worker_is_made_up_for(api, aws, worker,
     assert before["status"] == "queued"
     assert minute()["restarted"] == 0  # a worker that was just called may still be starting
     clock.advance(seconds=45)
+    aws.failing = True
+    assert minute()["restarted"] == 0  # refused calls are not restarts
+    aws.failing = False
     assert minute() == {"expired": 0, "finished": 0, "restarted": 1}
     assert worker.run(aws.ids[0])
     after = api.status(first)

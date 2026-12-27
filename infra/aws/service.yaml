@@ -376,7 +376,8 @@ Resources:
       LogGroupName: !Ref Logs
       FilterPattern: >-
         { ($.outcome = "failed") && ($.check NOT EXISTS) ||
-        ($.code = "coordination_failure") || ($.message = "finish_failed*") }
+        ($.code = "coordination_failure") || ($.message = "finish_failed*") ||
+        ($.message = "dispatch_failed*") }
       MetricTransformations:
         - MetricNamespace: !Sub QRShield/${Stage}
           MetricName: FailedScans
@@ -531,7 +532,7 @@ Resources:
     Type: AWS::CloudWatch::Alarm
     Properties:
       AlarmName: !Sub qrshield-${Stage}-scans-failing
-      AlarmDescription: A scan stopped on an internal error or ended without a report.
+      AlarmDescription: A scan stopped on an internal error, ended without a report, or could not call its worker.
       Namespace: !Sub QRShield/${Stage}
       MetricName: FailedScans
       Statistic: Sum

@@ -42,7 +42,8 @@ class LambdaDispatcher:
     def dispatch(self, investigation_id: str, background: BackgroundTasks) -> None:
         self.send(investigation_id)
 
-    def send(self, investigation_id: str) -> None:
+    def send(self, investigation_id: str) -> bool:
+        """Whether AWS accepted the call."""
         event = json.dumps({"investigation_id": investigation_id})
         try:
             self._client.invoke(FunctionName=self._function, InvocationType="Event", Payload=event)
@@ -51,3 +52,5 @@ class LambdaDispatcher:
             answer = getattr(error, "response", {}).get("Error", {})
             reason = answer.get("Code", type(error).__name__)
             log.error("dispatch_failed id=%s reason=%s", investigation_id, reason)
+            return False
+        return True
