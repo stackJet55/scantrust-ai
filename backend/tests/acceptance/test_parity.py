@@ -7,6 +7,7 @@ import pytest
 
 from app.agent.simulated import call, last_first, reply
 from app.contracts.actions import CheckStatus, CheckType
+from app.contracts.reports import StopReason
 from app.tools.base import Observation
 from app.tools.provider_api import ProviderFailed
 from app.tools.simulated import SimulatedLookup, SimulatedRegistration
@@ -118,6 +119,37 @@ def test_every_rule_counts_the_same_with_and_without_the_model(bench, policy, ru
         assert found.reason and found.criterion
         assert any(t.evidence_ids for t in found.targets if t.status == "matched")
     assert decided(records[0]) == decided(records[1])
+
+
+def test_a_silent_model_never_takes_the_time_of_a_check(bench, clock):
+    """NFR-01, AG-06. It once used up the last seconds, and a warning disappeared."""
+    asked = []
+
+    def silent(view):
+        asked.append(clock.now)
+        clock.advance(seconds=10)
+        raise ProviderFailed(CheckStatus.TIMED_OUT, "timeout", "No answer.", clock())
+
+    def slow(run, seconds):
+        def after(target, context):
+            clock.advance(seconds=seconds)
+            return run(target, context)
+
+        return after
+
+    quick, outcomes = [tool.run for tool in bench.tools], []
+    for tenths in range(20, 101, 4):  # from plenty of time to far too little
+        for tool, run in zip(bench.tools, quick, strict=True):
+            tool.run = slow(run, tenths / 10)
+        asked.clear()
+        results = []
+        for model in (None, planner(silent)):
+            report = bench.scan(model).report
+            results.append((report.verdict.verdict, report.score, report.stop_reason, bench.ran[:]))
+        assert results[0] == results[1], f"{tenths / 10} seconds per check"
+        outcomes.append((bool(asked), results[0][2]))
+    assert (True, StopReason.QUESTIONS_RESOLVED) in outcomes
+    assert (False, StopReason.DEADLINE) in outcomes
 
 
 def test_the_model_does_change_the_order(bench):

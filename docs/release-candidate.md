@@ -1,19 +1,11 @@
 # Release candidate 1.0.0-rc.1
 
-**Not ready for the review yet: three [known problems](#known-problems) come first.** The code of
-Phase 3 is complete and tested on one machine. Nothing has been published, deployed or tagged, no
-live provider and no real model has been asked, and nobody has reviewed it yet.
+**Ready for the review by A, B and C.** The code of Phase 3 is complete and tested on one machine.
+Nothing has been published, deployed or tagged, no live provider and no real model has been asked,
+and nobody has reviewed it yet.
 
 The candidate is the commit that contains this page. Any later change to code, schema or settings
 makes a new candidate.
-
-## Known problems
-
-| Problem | Effect |
-|---|---|
-| A model that does not answer can use up the last 10 seconds of a scan | Follow-up checks are then missing, and **the verdict can be milder than without the model**. Seen with simulated checks when a permission request was answered 70 to 78 seconds after the start. Gemini is off by default |
-| A file of 3 KB full of drawn corners keeps the image reader busy for up to 10 seconds | Anyone can send such files ([0008](decisions/0008-qr-decoder.md)) |
-| If the worker cannot be called, no alarm names the cause | Only `scans-late` reports it, from five late scans within an hour |
 
 ## What to review
 
@@ -34,7 +26,7 @@ makes a new candidate.
 |---|---|
 | P3-01 | Gemini as an optional planner. It sees IDs, codes and numbers, and can only suggest two kinds of check |
 | P3-02 | Tests with hostile replies, and a comparison of every captured request with what the user was shown |
-| P3-04 | Every suggestion passes the validator. After a refusal or an outage the fixed order goes on. Same result either way |
+| P3-04 | Every suggestion passes the validator. After a refusal or an outage the fixed order goes on. It is not asked when time is short. Same result either way |
 | P3-03 | One image with three handlers, templates for AWS, alarms, cost limits and rollback |
 | P3-05 | Scenarios A to W, privacy, images of 10 MiB, providers |
 | P3-06 | The interface with examples and request collection, the browser check from another origin, this record |
@@ -71,13 +63,13 @@ makes a new candidate.
 
 | Suite | Result |
 |---|---|
-| Backend, with the store in memory and on PostgreSQL | 818 passed |
+| Backend, with the store in memory and on PostgreSQL | 822 passed |
 | Packaged image with a database and the Lambda emulator | 8 passed |
 | Browser: desktop, phone, with the simulated model, API on another origin | 69 passed, 7 skipped because they belong to another setup |
 | Firefox 162 and WebKit 27.2, once by hand on Linux, API on the same and on another origin | Every flow works. Not repeated in CI, where the wording of one message and the closing of a tab differ |
 | Web app unit tests | 27 passed |
 | Lint, formatting, types, schema, examples, AWS templates | Clean |
-| The same from a fresh clone, and the request collection sent to a running API | Not run yet |
+| The same from a fresh clone, and the request collection sent to a running API | Passed, as CI runs it, without PostgreSQL. All 12 requests of the collection were answered as described |
 
 ## Differences from the Phase 3 specification
 

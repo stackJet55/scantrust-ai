@@ -8,7 +8,7 @@ import pytest
 from PIL import Image
 
 from app.contracts.inputs import CandidateType
-from app.tools.qr import ImageRejected, decode_qr_image, label_payload
+from app.tools.qr import ImageRejected, _load_grayscale, decode_qr_image, label_payload
 from tests.helpers import grown, image_bytes, qr_pixels, qr_png
 
 URL = "https://example.com/a"
@@ -89,17 +89,30 @@ def test_a_small_code_in_the_largest_image(policy):
         assert decode_qr_image(image_bytes(page, kind), None, policy.limits) == [URL]
 
 
-@pytest.mark.parametrize(("scale", "side"), [(6, 1080), (1, 2700)])
-def test_drawn_corners_cannot_stall_the_decoder(policy, scale, side):
+@pytest.mark.parametrize(("scale", "side", "gap"), [(6, 1080, 2), (1, 2700, 2), (1, 2000, 1)])
+def test_drawn_corners_cannot_stall_the_decoder(policy, scale, side, gap):
     """Hundreds of shapes that look like the corner of a code once took gigabytes and minutes."""
     corner = np.full((9, 9), 255, np.uint8)
     corner[1:8, 1:8], corner[2:7, 2:7], corner[3:6, 3:6] = 0, 255, 0
+    corner = corner[2 - gap :, 2 - gap :]
     corner = corner.repeat(scale, 0).repeat(scale, 1)
     repeat = side // len(corner)
     begun = time.monotonic()
     with pytest.raises(ImageRejected, match="No readable QR code"):
         decode_qr_image(image_bytes(np.tile(corner, (repeat, repeat))), None, policy.limits)
     assert time.monotonic() - begun < 5
+
+
+def test_only_pictures_full_of_contrast_are_searched_at_a_smaller_size(policy):
+    """Small codes in photos and small print must not be lost to that protection."""
+    corner = np.full((8, 8), 255, np.uint8)
+    corner[1:, 1:], corner[2:7, 2:7], corner[3:6, 3:6] = 0, 255, 0
+    corners = np.tile(corner, (250, 250))
+    noise = np.random.default_rng(1).normal(128, 12, (2000, 2000)).clip(0, 255).astype(np.uint8)
+    code = cv2.resize(qr_pixels(URL), (125, 125), interpolation=cv2.INTER_AREA)
+    codes = np.tile(code, (16, 16))
+    for page, side in ((corners, 1414), (noise, 2000), (codes, 2000)):
+        assert _load_grayscale(image_bytes(page), "PNG", policy.limits).size == (side, side)
 
 
 def test_a_jpeg_cannot_be_painted_again_and_again(policy):

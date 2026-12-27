@@ -158,7 +158,7 @@ def test_the_deadline_also_stops_the_model(api, worker, model, clock):
     seen = []
 
     def slow(view):
-        clock.advance(seconds=6)
+        clock.advance(seconds=51)
         return last_first(view)
 
     model.answers = [slow]
@@ -168,9 +168,9 @@ def test_the_deadline_also_stops_the_model(api, worker, model, clock):
         converse=lambda: lambda view, timeout, now: seen.append(timeout) or ask(view, timeout, now),
     )
     investigation_id = start(api, SHORT)
-    clock.advance(seconds=85)
+    clock.advance(seconds=40)
     assert worker.run(investigation_id)
-    assert seen == [5]  # what is left of the 90 seconds, at most 10
+    assert seen == [10]
     state = api.status(investigation_id)
     assert state["stop_reason"] == "deadline_exceeded"
     assert state["timeline"][-1]["check"] == "ai_planning"

@@ -31,8 +31,11 @@ Synthetic pictures only, on one machine, 27 December 2026.
 - Only the common QR code (model 2) is searched. A code that is found but cannot be read is shown to
   the user as unreadable.
 - **A picture is reduced to 4 million pixels before the search.** The time grows with the square of
-  the number of drawn corners. At this size the worst picture found so far, a file of
-  3 KB with 62,500 corners, takes up to 10 seconds. Lowering that is **open**. The same small codes were found as at 12 million pixels.
+  the number of drawn corners. A file of 3 KB with 62,500 corners still took up to
+  10 seconds at this size, so a picture is searched at 2 million pixels if more than 40% of its
+  neighboring pixels differ strongly. The worst case is then about 2.5 seconds. Photos with strong
+  noise (26%), small print (31%) and pages full of codes (34%) stay below that share. Searching
+  everything at 2 million pixels would have missed small codes in photos. The same small codes were found as at 12 million pixels.
 - The limits stay as they were: 10 MiB, 40 million pixels, 12,000 pixels a side. They are checked
   before the picture is unpacked.
 - **A JPEG with more than 50 scans is refused.** Each scan goes over the whole picture again and can

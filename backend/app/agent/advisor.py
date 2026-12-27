@@ -1,6 +1,6 @@
 """Ask the optional model which permitted follow-up to run first, and keep what passes every rule.
 
-It is asked only when there is something to choose, and at most three times in a scan. One failed
+It is asked only when there is something to choose and time for it, at most three times. One failed
 or useless answer is enough: the fixed order serves the rest. A request is saved, charged, timed
 and shown to the user like any check, but what the model says is never evidence.
 """
@@ -101,6 +101,11 @@ class Advisor:
         remaining = current.essential + current.follow_ups
         view = planning_context(record, remaining, menu, sites, now, self._last)
         if len(view.menu) < 2:
+            return
+        # Its answer may take as long as a check. It must not use up the time of those that wait,
+        # or a silent model could change the result.
+        needed = record.policy.limits.attempt_timeout_seconds * (1 + len(current.follow_ups))
+        if (record.deadline_at - now).total_seconds() < needed:
             return
         question = Proposal(
             CheckType.AI_PLANNING,

@@ -5,12 +5,14 @@ import logging
 import re
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
 
 from app.config import Settings
 from app.contracts.reports import InvestigationStatus, StopReason
+from app.services.dispatch import LambdaDispatcher
 from app.services.events import FAULTS, Event, InMemoryEvents, record_safely
 from app.services.maintenance import maintain
 from app.services.quotas import InMemoryQuotas
@@ -218,6 +220,15 @@ def test_the_minute_job_reports_every_run(last_line):
     maintain(InMemoryRepository(), InMemoryQuotas(), InMemoryEvents(), print, NOW)
     assert metrics(last_line()) == {"RestartedScans": 0}
     assert metrics({"message": "finish_failed id=inv-1 error=KeyError"}) == {"FailedScans": 1}
+
+
+def test_a_worker_that_cannot_be_called_raises_the_alarm(last_line):
+    def refuse(**_):
+        raise ConnectionError
+
+    client = SimpleNamespace(invoke=refuse)
+    assert not LambdaDispatcher(client, "worker").send("inv-1")
+    assert metrics(last_line()) == {"FailedScans": 1}
 
 
 def test_every_alarm_watches_a_metric_that_exists_and_tells_someone():
