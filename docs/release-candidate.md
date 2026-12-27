@@ -1,7 +1,8 @@
 # Release candidate 1.0.0-rc.1
 
-**Ready for the review by A, B and C.** The code of Phase 3 is complete and tested on one machine. Nothing has been published, deployed or tagged, no
-live provider and no real model has been asked, and nobody has reviewed it yet.
+**Ready for the review by A, B and C.** The code of Phase 3 is complete and tested on one machine.
+Nothing has been published, deployed or tagged, no live provider and no real model has been asked,
+and nobody has reviewed it yet.
 
 The candidate is the commit that contains this page. Any later change to code, schema or settings
 makes a new candidate.
@@ -68,7 +69,7 @@ makes a new candidate.
 | Firefox 162 and WebKit 27.2, once by hand on Linux, API on the same and on another origin | Every flow works. Not repeated in CI, where the wording of one message and the closing of a tab differ |
 | Web app unit tests | 27 passed |
 | Lint, formatting, types, schema, examples, AWS templates | Clean |
-| The same from a fresh clone, and the request collection sent to a running API | Not run yet |
+| The same from a fresh clone, and the request collection sent to a running API | Passed, as CI runs it, without PostgreSQL. All 12 requests of the collection were answered as described |
 
 ## Differences from the Phase 3 specification
 
