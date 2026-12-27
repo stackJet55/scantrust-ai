@@ -1,10 +1,15 @@
+import gc
+import tempfile
+import tracemalloc
 from concurrent.futures import ThreadPoolExecutor
 
+import numpy as np
 import pytest
 from fastapi import BackgroundTasks
 
 from app.contracts.inputs import StartInvestigationRequest
-from tests.helpers import PREFIX, Api, decisions, qr_png
+from app.storage.repository import RecordGone, StorageUnavailable
+from tests.helpers import PREFIX, Api, decisions, grown, image_bytes, qr_pixels, qr_png
 
 URL = "https://www.example.com/"
 
@@ -47,7 +52,9 @@ def test_sessions(api):
 
 
 def test_session_token_is_stored_only_as_a_hash(api, app):
-    assert api.token not in repr(vars(app.state.lifecycle.repository))
+    service = app.state.lifecycle
+    assert service.repository.find_session(api.token, service.clock()) is None
+    assert service.authenticate(api.token)
 
 
 def test_mixed_codes(api):
@@ -72,12 +79,34 @@ def test_image_errors(api):
     error(api.call("POST", "/preview/image", files={"other": ("a", b"x")}), 422, "missing_file")
 
 
-def test_upload_limit_end_to_end(api, policy):
-    data = qr_png(URL)
-    exact = data + b"\0" * (policy.limits.image_max_bytes - len(data))
-    assert api.upload(exact).status_code == 200
-    error(api.upload(exact + b"\0"), 413, "file_too_large")
-    error(api.upload(exact + b"\0" * 200_000), 413, "body_too_large")
+@pytest.mark.parametrize("kind", ["PNG", "JPEG", "WEBP"])
+def test_the_largest_image_stays_in_memory(api, policy, monkeypatch, kind):
+    """IN-02, PR-04. A temporary file would persist raw QR bytes, so none can be created here."""
+    monkeypatch.setattr(tempfile, "tempdir", "/nonexistent")
+    limit, declared = policy.limits.image_max_bytes, f"image/{kind.lower()}"
+    assert limit == 10_485_760
+    picture = image_bytes(qr_pixels(URL), kind)
+    assert api.upload(grown(picture, limit), declared).status_code == 200
+    error(api.upload(grown(picture, limit + 1), declared), 413, "file_too_large")
+    error(api.upload(grown(picture, limit + 200_000), declared), 413, "body_too_large")
+
+
+@pytest.mark.parametrize("readable", [True, False])
+def test_image_bytes_are_gone_after_the_answer(api, policy, readable):
+    """PR-04. Success and failure alike."""
+    picture = qr_png(URL) if readable else image_bytes(np.full((50, 50), 255, np.uint8))
+    image = grown(picture, policy.limits.image_max_bytes)
+    api.upload(picture)  # whatever is loaded once is loaded now
+    tracemalloc.start()
+    try:
+        before = tracemalloc.get_traced_memory()[0]
+        assert api.upload(image).status_code == (200 if readable else 422)
+        gc.collect()
+        left, most = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert most - before > len(image)
+    assert left - before < 200_000
 
 
 def test_url_errors_do_not_echo_the_input(api):
@@ -215,17 +244,21 @@ def test_late_worker_writes_are_dropped(api, held, ending):
             a["status"] for a in state["timeline"] if a["check"] == "dns_resolution"
         }
     else:
-        assert held.state.lifecycle.repository._investigations == {}
+        with pytest.raises(RecordGone):
+            held.state.lifecycle.repository.get_investigation(investigation_id)
 
 
 def test_inactivity_deletes_everything(api, app, clock):
-    api.start(api.preview(URL))
+    """FRD section 10. The page reads the status on its own, so only an action is activity."""
+    investigation_id = api.start(api.preview(URL)).json()["investigation_id"]
     clock.advance(minutes=29)
-    assert api.preview(URL)  # activity extends the session
-    clock.advance(minutes=30)
-    error(api.call("POST", "/preview/url", json={"url": URL}), 401, "invalid_session")
-    repository = app.state.lifecycle.repository
-    assert not repository._sessions and not repository._previews
+    error(api.call("POST", "/preview/url", json={"url": "typo"}), 422, "missing_scheme")
+    clock.advance(minutes=29)
+    assert api.status(investigation_id)["report_available"]
+    clock.advance(minutes=1)
+    error(api.call("GET", f"/investigations/{investigation_id}"), 401, "invalid_session")
+    with pytest.raises(RecordGone):
+        app.state.lifecycle.repository.get_investigation(investigation_id)
 
 
 def test_secrets_stay_out_of_responses_and_logs(api, caplog):
@@ -259,3 +292,18 @@ def test_responses_are_private(api):
     response = api.client.get(f"{PREFIX}/health")
     assert response.headers["cache-control"] == "no-store"
     assert response.headers["x-request-id"].startswith("req-")
+
+
+def test_storage_outage_uses_the_error_envelope(api, app, monkeypatch):
+    def down(*_):
+        raise StorageUnavailable("OperationalError")
+
+    monkeypatch.setattr(app.state.lifecycle.repository, "find_session", down)
+    body = error(api.call("POST", "/preview/url", json={"url": URL}), 503, "unavailable")
+    assert body["retryable"]
+
+
+def test_identifiers_with_nul_match_nothing(api):
+    error(api.call("GET", "/investigations/inv%00"), 404, "not_found")
+    preview = api.preview(URL) | {"preview_id": "prv\0"}
+    error(api.start(preview), 404, "not_found")

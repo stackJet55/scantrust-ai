@@ -14,6 +14,7 @@ class SessionRecord(Contract):
     session_id: str
     token_hash: str
     last_seen_at: datetime
+    expires_at: datetime
 
 
 class PreviewRecord(Contract):
@@ -28,14 +29,13 @@ class InvestigationRecord(Contract):
     session_id: str
     preview_id: str
     candidate_id: str
-    idempotency_key: str
+    idempotency_key: str  # hashed, since the browser chooses the text
     request_fingerprint: str
     input_type: InputType
     submitted_at: datetime
     selected_target_id: str
     policy: Policy  # the snapshot in force when the scan started
     status: InvestigationStatus = InvestigationStatus.QUEUED
-    claimed: bool = False
     started_at: datetime
     deadline_at: datetime
     revision: int = 1

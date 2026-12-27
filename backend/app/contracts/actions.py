@@ -14,6 +14,7 @@ class CheckType(StrEnum):
     DESTINATION = "destination_contact"
     REGISTRATION = "registration"
     REPUTATION = "reputation"
+    AI_PLANNING = "ai_planning"  # asking the optional model what to check next. Never evidence.
 
 
 class CheckStatus(StrEnum):
@@ -37,6 +38,7 @@ class DataScope(StrEnum):
     HOSTNAME = "hostname"
     REGISTRABLE_DOMAIN = "registrable_domain"
     EXACT_URL = "exact_url"
+    INVESTIGATION_FACTS = "investigation_facts"  # IDs, codes and numbers, never an address
 
 
 class Decision(StrEnum):

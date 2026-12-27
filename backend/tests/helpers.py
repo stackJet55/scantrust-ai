@@ -1,12 +1,17 @@
 """Shared test tools: synthetic QR images, evidence and a small API client."""
 
+import base64
 import io
+import json
+import struct
+import zlib
 
 import cv2
 import numpy as np
+from fastapi.testclient import TestClient
 from PIL import Image
 
-from app.contracts.actions import CheckStatus, CheckType
+from app.contracts.actions import CheckStatus, CheckType, DisclosureDecision
 from app.contracts.evidence import (
     CertificateResult,
     Evidence,
@@ -15,6 +20,11 @@ from app.contracts.evidence import (
     ReputationResult,
     TargetScope,
 )
+from app.contracts.inputs import StartInvestigationRequest
+from app.contracts.records import InvestigationRecord
+from app.services.consent import options_for, record_decisions
+from app.services.lifecycle import Lifecycle
+from app.storage.repository import InMemoryRepository
 from app.tools.targets import TargetBook
 from app.tools.urls import inspect_url, parse_url
 
@@ -40,6 +50,25 @@ def image_bytes(pixels: np.ndarray, image_format: str = "PNG") -> bytes:
 
 def qr_png(*payloads: str) -> bytes:
     return image_bytes(qr_pixels(*payloads))
+
+
+def grown(image: bytes, size: int) -> bytes:
+    """The same picture in a valid file of exactly this size, filled up with metadata."""
+    missing = size - len(image)
+    if image.startswith(b"\x89PNG"):
+        body = b"teXt" + bytes(missing - 12)
+        chunk = struct.pack(">I", missing - 12) + body + struct.pack(">I", zlib.crc32(body))
+        return image[:-12] + chunk + image[-12:]
+    if image.startswith(b"RIFF"):
+        filled = image + b"EXIF" + struct.pack("<I", missing - 8) + bytes(missing - 8)
+        return b"RIFF" + struct.pack("<I", size - 8) + filled[8:]
+    comments = b""
+    while missing:
+        # A JPEG comment holds at most 65,533 bytes, and at least its own header must remain.
+        part = missing if missing <= 65_537 else min(65_537, missing - 4)
+        comments += b"\xff\xfe" + struct.pack(">H", part - 2) + bytes(part - 4)
+        missing -= part
+    return image[:2] + comments + image[2:]
 
 
 class Api:
@@ -99,11 +128,83 @@ class Api:
         return self.call("GET", f"/investigations/{investigation_id}/report").json()
 
 
+class FunctionUrl:
+    """Sends requests as the events a function URL creates (payload format 2.0)."""
+
+    class Answer:
+        def __init__(self, result: dict) -> None:
+            self.status_code = result["statusCode"]
+            self.headers = result["headers"]
+            self.text = result.get("body", "")
+
+        def json(self):
+            return json.loads(self.text)
+
+    def __init__(self, handler) -> None:
+        self._handler = handler
+        # Only used to encode a request the way an HTTP client does.
+        self._encoder = TestClient(lambda *_: None, base_url="https://api.example")
+
+    def request(self, method: str, path: str, **kwargs):
+        request = self._encoder.build_request(method, path, **kwargs)
+        event = {
+            "version": "2.0",
+            "routeKey": "$default",
+            "rawPath": request.url.path,
+            "rawQueryString": request.url.query.decode(),
+            "headers": dict(request.headers),
+            "requestContext": {
+                "http": {
+                    "method": method,
+                    "path": request.url.path,
+                    "protocol": "HTTP/1.1",
+                    "sourceIp": "203.0.113.7",
+                    "userAgent": "test",
+                },
+                "stage": "$default",
+            },
+            "body": base64.b64encode(request.read()).decode(),
+            "isBase64Encoded": True,
+        }
+        return self.Answer(self._handler(event, None))
+
+    def post(self, path: str, **kwargs):
+        return self.request("POST", path, **kwargs)
+
+
 def decisions(options: list[dict], allow) -> list[dict]:
     return [
         {"disclosure_id": o["disclosure_id"], "decision": "allow" if allow(o) else "deny"}
         for o in options
     ]
+
+
+def started_record(
+    registry, references, policy, clock, url: str, *more: str, deny=()
+) -> InvestigationRecord:
+    """A scan about to run. Every recipient is allowed on `url` and on the sites of `more`, except
+    the (provider, site) pairs in `deny`."""
+    service = Lifecycle(InMemoryRepository(), registry, references, policy, clock)
+    session = service.authenticate(service.create_session().token)
+    preview = service.preview_url(session, url)
+    record = service.start(
+        session,
+        StartInvestigationRequest(
+            preview_id=preview.preview_id, candidate_id="cnd-01", idempotency_key="key-00000001"
+        ),
+    )
+    book = TargetBook([], policy, references)
+    options = [o for u in (url, *more) for o in options_for(registry, book.add_url(u))]
+    refused = {o.disclosure_id for o in options if (o.provider_id, o.target_scope) in deny}
+    answers = [
+        DisclosureDecision(
+            disclosure_id=o.disclosure_id,
+            decision="deny" if o.disclosure_id in refused else "allow",
+        )
+        for o in options
+    ]
+    record.consents = record_decisions(options, answers, clock())
+    return record
 
 
 def rule(report: dict, rule_id: str) -> dict:

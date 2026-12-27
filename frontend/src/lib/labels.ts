@@ -36,6 +36,7 @@ export const CHECK: Record<CheckType, string> = {
   destination_contact: "Website contact",
   registration: "Registration lookup",
   reputation: "Reputation lookup",
+  ai_planning: "AI planning",
 };
 
 export const CHECK_STATUS: Record<CheckStatus, string> = {

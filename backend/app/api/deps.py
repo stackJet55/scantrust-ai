@@ -23,12 +23,14 @@ Dispatch = Annotated[Dispatcher, Depends(get_dispatcher)]
 
 
 def current_session(
+    request: Request,
     service: Service,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Security(_bearer)],
 ) -> str:
     if credentials is None:
         raise ApiError(401, "invalid_session", "The session is missing or has expired.")
-    return service.authenticate(credentials.credentials)
+    # The web app reads the status on its own. A forgotten tab must not keep a session alive.
+    return service.authenticate(credentials.credentials, renew=request.method != "GET")
 
 
 SessionId = Annotated[str, Depends(current_session)]

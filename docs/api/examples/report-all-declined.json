@@ -68,6 +68,41 @@
         "status_code": null
       },
       "policy_blocks": [],
+      "guidance": [
+        {
+          "code": "verdict",
+          "text": "Not enough is known to judge this link. Check it with the organization directly, or try the scan again.",
+          "masked_target": "https://www.example.com/",
+          "evidence_ids": []
+        },
+        {
+          "code": "allow_check",
+          "text": "Scan again and allow the declined checks if you want them included.",
+          "masked_target": "https://www.example.com/",
+          "evidence_ids": [
+            "ev-003",
+            "ev-005",
+            "ev-006",
+            "ev-007"
+          ]
+        },
+        {
+          "code": "allow_check",
+          "text": "Scan again and allow the declined checks if you want them included.",
+          "masked_target": "www.example.com",
+          "evidence_ids": [
+            "ev-002"
+          ]
+        },
+        {
+          "code": "allow_check",
+          "text": "Scan again and allow the declined checks if you want them included.",
+          "masked_target": "example.com",
+          "evidence_ids": [
+            "ev-004"
+          ]
+        }
+      ],
       "findings": [
         {
           "kind": "source_unavailable",
@@ -127,41 +162,13 @@
             "https://www.example.com/"
           ],
           "sources": [
-            "fixture-reputation-a"
-          ],
-          "evidence_ids": [
-            "ev-005"
-          ]
-        },
-        {
-          "kind": "source_unavailable",
-          "title": "Check not completed: reputation",
-          "explanation": "You declined this check.",
-          "rule_id": null,
-          "contribution": 0,
-          "masked_targets": [
-            "https://www.example.com/"
-          ],
-          "sources": [
-            "fixture-reputation-a-mirror"
-          ],
-          "evidence_ids": [
-            "ev-006"
-          ]
-        },
-        {
-          "kind": "source_unavailable",
-          "title": "Check not completed: reputation",
-          "explanation": "You declined this check.",
-          "rule_id": null,
-          "contribution": 0,
-          "masked_targets": [
-            "https://www.example.com/"
-          ],
-          "sources": [
+            "fixture-reputation-a",
+            "fixture-reputation-a-mirror",
             "fixture-reputation-b"
           ],
           "evidence_ids": [
+            "ev-005",
+            "ev-006",
             "ev-007"
           ]
         }
@@ -752,7 +759,7 @@
           "trigger_evidence_ids": [
             "ev-001"
           ],
-          "purpose": "Try another source because an earlier one gave no current result",
+          "purpose": "Try another source after one without a current result",
           "attempt": 1,
           "status": "declined",
           "started_at": "2026-12-26T12:00:00Z",
@@ -771,7 +778,7 @@
           "trigger_evidence_ids": [
             "ev-001"
           ],
-          "purpose": "Try another source because an earlier one gave no current result",
+          "purpose": "Try another source after one without a current result",
           "attempt": 1,
           "status": "declined",
           "started_at": "2026-12-26T12:00:00Z",

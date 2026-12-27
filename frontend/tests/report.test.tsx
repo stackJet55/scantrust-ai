@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { examples } from "./backend";
 import type { Report } from "@/api/types";
@@ -20,6 +20,18 @@ test.each([
   expect(container.querySelector("[data-symbol]")).toHaveAttribute("data-symbol", symbol);
   expect(screen.getByText(report.verdict.guidance)).toBeInTheDocument();
   expect(container.querySelector("a")).toBeNull();
+});
+
+test("next steps are told once, in the backend's order, and only when there are any", () => {
+  show(examples.allDeclined);
+  expect(screen.getByRole("heading", { name: "What to do next" })).toBeInTheDocument();
+  const step = screen.getByText(/allow the declined checks/).closest("li")!;
+  const declined = examples.allDeclined.guidance.filter((g) => g.code !== "verdict");
+  const addresses = within(step).getAllByRole("listitem");
+  expect(addresses.map((item) => item.textContent)).toEqual(declined.map((g) => g.masked_target));
+  cleanup();
+  show(examples.noWarning);
+  expect(screen.queryByRole("heading", { name: "What to do next" })).not.toBeInTheDocument();
 });
 
 test("a missing score is not shown as zero", () => {

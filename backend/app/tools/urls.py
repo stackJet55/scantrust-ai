@@ -2,6 +2,7 @@
 
 import ipaddress
 import re
+import string
 import unicodedata
 from dataclasses import dataclass
 from urllib.parse import quote, unquote, urlsplit
@@ -40,6 +41,13 @@ class ParsedUrl:
     port: int | None
     path: str
     query: str
+    has_query: bool = False
+
+    @property
+    def target(self) -> bytes:
+        """Path and query exactly as written. Only non-ASCII text is percent-encoded."""
+        text = (self.path or "/") + (f"?{self.query}" if self.has_query else "")
+        return quote(text, safe=string.printable).encode("ascii")
 
 
 def parse_url(raw: str, *, max_characters: int = 8192) -> ParsedUrl:
@@ -109,6 +117,7 @@ def parse_url(raw: str, *, max_characters: int = 8192) -> ParsedUrl:
         port=effective_port,
         path=path,
         query=query,
+        has_query=has_query,
     )
 
 

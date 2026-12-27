@@ -1,65 +1,101 @@
-# Replayable requests for the VS Code "REST Client" extension.
-# Start the API with fixtures first (see README). Run the requests from top to bottom.
+# Two scans as requests, for the VS Code extension "REST Client". They use every route once or more.
+#
+# Start the API with the example settings (see README.md) and send the requests from top to bottom.
+# With these settings everything outside is simulated, and no address in here is contacted.
+# An automatic test replays this file, so it always fits the API of the same commit.
 @base = http://localhost:8000/api/v1
 
-### Health
+### What works right now
 GET {{base}}/health
 
-### 1. Session
+### 1. Open a session. It ends after 30 minutes without activity.
 # @name session
 POST {{base}}/sessions
 
-### 2. Preview. This contacts nothing.
+### 2. Show where an address points. This contacts nobody.
 # @name preview
 POST {{base}}/preview/url
-Authorization: Bearer {{session.response.body.token}}
+Authorization: Bearer {{session.response.body.$.token}}
 Content-Type: application/json
 
 {"url": "https://bit.ly/qr-demo"}
 
-### 3. Start, allowing DNS and destination contact. Everything else is declined.
-# @name start
+### 3. Start the scan. The name lookup and the visit to the site are allowed, all else is declined.
+# @name scan
 POST {{base}}/investigations
-Authorization: Bearer {{session.response.body.token}}
+Authorization: Bearer {{session.response.body.$.token}}
 Content-Type: application/json
 
 {
-  "preview_id": "{{preview.response.body.preview_id}}",
-  "candidate_id": "{{preview.response.body.candidates[0].candidate_id}}",
+  "preview_id": "{{preview.response.body.$.preview_id}}",
+  "candidate_id": "{{preview.response.body.$.candidates[0].candidate_id}}",
   "idempotency_key": "demo-run-0001",
   "grants": [
-    {"disclosure_id": "{{preview.response.body.candidates[0].disclosures[0].disclosure_id}}", "decision": "allow"},
-    {"disclosure_id": "{{preview.response.body.candidates[0].disclosures[1].disclosure_id}}", "decision": "allow"}
+    {"disclosure_id": "{{preview.response.body.$.candidates[0].disclosures[0].disclosure_id}}", "decision": "allow"},
+    {"disclosure_id": "{{preview.response.body.$.candidates[0].disclosures[1].disclosure_id}}", "decision": "allow"}
   ]
 }
 
-### 4. Poll. The scan pauses because the short link leads to a new site.
-# @name status
-GET {{base}}/investigations/{{start.response.body.investigation_id}}
-Authorization: Bearer {{session.response.body.token}}
+### 4. Look at the scan. It waits for a permission, because the short link leads to another site.
+# @name paused
+GET {{base}}/investigations/{{scan.response.body.$.investigation_id}}
+Authorization: Bearer {{session.response.body.$.token}}
 
-### 5. Answer the permission request within 90 seconds of the start
-POST {{base}}/investigations/{{start.response.body.investigation_id}}/consent
-Authorization: Bearer {{session.response.body.token}}
+### 5. Allow the same two checks for that site. This must happen within 90 seconds of step 3.
+POST {{base}}/investigations/{{scan.response.body.$.investigation_id}}/consent
+Authorization: Bearer {{session.response.body.$.token}}
 Content-Type: application/json
 
 {
-  "request_id": "{{status.response.body.pending_consent.request_id}}",
-  "revision": {{status.response.body.revision}},
+  "request_id": "{{paused.response.body.$.pending_consent.request_id}}",
+  "revision": {{paused.response.body.$.revision}},
   "decisions": [
-    {"disclosure_id": "{{status.response.body.pending_consent.options[0].disclosure_id}}", "decision": "allow"},
-    {"disclosure_id": "{{status.response.body.pending_consent.options[1].disclosure_id}}", "decision": "allow"}
+    {"disclosure_id": "{{paused.response.body.$.pending_consent.options[0].disclosure_id}}", "decision": "allow"},
+    {"disclosure_id": "{{paused.response.body.$.pending_consent.options[1].disclosure_id}}", "decision": "allow"}
   ]
 }
 
-### 6. Report
-GET {{base}}/investigations/{{start.response.body.investigation_id}}/report
-Authorization: Bearer {{session.response.body.token}}
+### 6. Read the report. It stays Inconclusive, because no reputation source was allowed.
+GET {{base}}/investigations/{{scan.response.body.$.investigation_id}}/report
+Authorization: Bearer {{session.response.body.$.token}}
 
-### Cancel. Use this instead of step 5 on a second run.
-POST {{base}}/investigations/{{start.response.body.investigation_id}}/cancel
-Authorization: Bearer {{session.response.body.token}}
+### 7. Read a QR image with two codes. Only the second one can be checked. This clears the first scan.
+# @name image
+POST {{base}}/preview/image
+Authorization: Bearer {{session.response.body.$.token}}
+Content-Type: multipart/form-data; boundary=qrshield
 
-### 7. Clear everything
+--qrshield
+Content-Disposition: form-data; name="file"; filename="mixed-payment-and-web.png"
+Content-Type: image/png
+
+< ../../frontend/e2e/fixtures/mixed-payment-and-web.png
+--qrshield--
+
+### 8. Start a scan of the second code.
+# @name second
+POST {{base}}/investigations
+Authorization: Bearer {{session.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "preview_id": "{{image.response.body.$.preview_id}}",
+  "candidate_id": "{{image.response.body.$.candidates[1].candidate_id}}",
+  "idempotency_key": "demo-run-0002",
+  "grants": [
+    {"disclosure_id": "{{image.response.body.$.candidates[1].disclosures[0].disclosure_id}}", "decision": "allow"},
+    {"disclosure_id": "{{image.response.body.$.candidates[1].disclosures[1].disclosure_id}}", "decision": "allow"}
+  ]
+}
+
+### 9. Stop it while it waits. What was found stays available as a report.
+POST {{base}}/investigations/{{second.response.body.$.investigation_id}}/cancel
+Authorization: Bearer {{session.response.body.$.token}}
+
+### 10. Delete this scan and its image preview.
+DELETE {{base}}/investigations/{{second.response.body.$.investigation_id}}
+Authorization: Bearer {{session.response.body.$.token}}
+
+### 11. End the session and delete everything in it.
 DELETE {{base}}/sessions/current
-Authorization: Bearer {{session.response.body.token}}
+Authorization: Bearer {{session.response.body.$.token}}

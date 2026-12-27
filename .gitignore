@@ -1,6 +1,8 @@
 .env
 .env.*
 !.env.example
+infra/aws/staging.json
+infra/aws/production.json
 .venv/
 __pycache__/
 *.py[cod]

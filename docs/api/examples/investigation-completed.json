@@ -177,25 +177,6 @@
         {
           "action_id": "act-009",
           "investigation_id": "inv-example-003",
-          "check": "registration",
-          "target_id": "tgt-006",
-          "provider_id": "fixture-registration",
-          "trigger_evidence_ids": [
-            "ev-005"
-          ],
-          "purpose": "Find the age of the domain (R-08, R-09)",
-          "attempt": 1,
-          "status": "unavailable",
-          "started_at": "2026-12-26T12:00:00Z",
-          "ended_at": "2026-12-26T12:00:00Z",
-          "result_ids": [
-            "ev-011"
-          ],
-          "outcome": "The registration date is not available. The domain's age is unknown."
-        },
-        {
-          "action_id": "act-010",
-          "investigation_id": "inv-example-003",
           "check": "reputation",
           "target_id": "tgt-004",
           "provider_id": "fixture-reputation-a",
@@ -208,18 +189,18 @@
           "started_at": "2026-12-26T12:00:00Z",
           "ended_at": "2026-12-26T12:00:00Z",
           "result_ids": [
-            "ev-012"
+            "ev-011"
           ],
           "outcome": "The source lists this exact address as harmful."
         },
         {
-          "action_id": "act-011",
+          "action_id": "act-010",
           "investigation_id": "inv-example-003",
           "check": "reputation",
           "target_id": "tgt-004",
           "provider_id": "fixture-reputation-b",
           "trigger_evidence_ids": [
-            "ev-012"
+            "ev-011"
           ],
           "purpose": "Seek independent confirmation of a detection",
           "attempt": 1,
@@ -227,9 +208,28 @@
           "started_at": "2026-12-26T12:00:00Z",
           "ended_at": "2026-12-26T12:00:00Z",
           "result_ids": [
-            "ev-013"
+            "ev-012"
           ],
           "outcome": "The source returned no result."
+        },
+        {
+          "action_id": "act-011",
+          "investigation_id": "inv-example-003",
+          "check": "registration",
+          "target_id": "tgt-006",
+          "provider_id": "fixture-registration",
+          "trigger_evidence_ids": [
+            "ev-005"
+          ],
+          "purpose": "Find the age of the domain (R-08, R-09)",
+          "attempt": 1,
+          "status": "unavailable",
+          "started_at": "2026-12-26T12:00:00Z",
+          "ended_at": "2026-12-26T12:00:00Z",
+          "result_ids": [
+            "ev-013"
+          ],
+          "outcome": "The registration date is not available. The domain's age is unknown."
         }
       ],
       "targets": [

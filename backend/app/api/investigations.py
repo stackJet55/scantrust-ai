@@ -9,7 +9,7 @@ from app.services.lifecycle import to_view
 router = APIRouter(prefix="/investigations", tags=["investigations"])
 
 
-@router.post("", status_code=202, responses=documented(401, 404, 409, 422))
+@router.post("", status_code=202, responses=documented(401, 404, 409, 413, 422))
 def start(
     body: StartInvestigationRequest,
     service: Service,
@@ -33,7 +33,7 @@ def status(investigation_id: str, service: Service, session_id: SessionId) -> In
     return service.get(session_id, investigation_id)
 
 
-@router.post("/{investigation_id}/consent", responses=documented(401, 404, 409, 422))
+@router.post("/{investigation_id}/consent", responses=documented(401, 404, 409, 413, 422))
 def consent(
     investigation_id: str,
     body: ConsentRequest,
@@ -54,7 +54,7 @@ def report(investigation_id: str, service: Service, session_id: SessionId) -> Re
     return service.report(session_id, investigation_id)
 
 
-@router.post("/{investigation_id}/cancel", responses=documented(401, 404, 409, 422, 503))
+@router.post("/{investigation_id}/cancel", responses=documented(401, 404, 409, 422))
 def cancel(investigation_id: str, service: Service, session_id: SessionId) -> InvestigationView:
     """Stop now. Finished checks stay available in a report marked as interrupted."""
     return service.cancel(session_id, investigation_id)

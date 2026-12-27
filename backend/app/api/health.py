@@ -1,10 +1,16 @@
+from datetime import timedelta
+
 from fastapi import APIRouter, Request
 
 from app.contracts.actions import CheckType
 from app.contracts.reports import Capability, Health
 from app.errors import documented
+from app.services.events import FAULTS
+from app.storage.repository import StorageUnavailable
+from app.tools.base import ProviderInfo
 
 router = APIRouter(tags=["health"])
+RECENT = timedelta(minutes=15)
 
 
 @router.get("/health", responses=documented())
@@ -13,8 +19,17 @@ def health(request: Request) -> Health:
     service = request.app.state.lifecycle
     references = service.references
     complete = references.suffixes is not None and references.confusables is not None
+    try:
+        seen = request.app.state.events.latest_by_provider(service.clock() - RECENT)
+        stored = True
+    except StorageUnavailable:
+        seen, stored = {}, False
     capabilities = [
-        Capability(name="input_processing", state="available", detail="Image and URL previews"),
+        Capability(
+            name="input_processing",
+            state="available" if stored else "unavailable",
+            detail="Image and URL previews" if stored else "The data store cannot be reached",
+        ),
         Capability(name="report_generation", state="available", detail="Policy engine loaded"),
         Capability(
             name="reference_data",
@@ -22,29 +37,46 @@ def health(request: Request) -> Health:
             detail="Pinned lists loaded" if complete else "Some rules cannot be assessed",
         ),
     ]
-    for check in CheckType:
-        if check == CheckType.LOCAL_INSPECTION:
-            continue
-        tools = service.registry.for_check(check)
-        simulated = any(t.provider.simulated for t in tools)
-        capabilities.append(
-            Capability(
-                name=check.value,
-                # Configured is not the same as working. Phase 2 records real provider health.
-                state="unknown" if tools else "unavailable",
-                detail="Simulated test data"
-                if simulated
-                else ("Not yet observed" if tools else "No provider configured"),
-            )
-        )
+    registry = service.registry
+    providers = {
+        check: [tool.provider for tool in registry.for_check(check)]
+        for check in CheckType
+        if check not in (CheckType.LOCAL_INSPECTION, CheckType.AI_PLANNING)
+    }
+    if registry.planner:
+        providers[CheckType.AI_PLANNING] = [registry.planner.provider]
+    for check, found in providers.items():
+        state, detail = _check_health(found, seen)
+        capabilities.append(Capability(name=check.value, state=state, detail=detail))
     impaired = any(c.state != "available" for c in capabilities)
+    if not registry.planner:  # a choice, not a fault, so it does not count
+        detail = "Switched off. Checks follow a fixed order"
+        capabilities.append(
+            Capability(name=CheckType.AI_PLANNING.value, state="unavailable", detail=detail)
+        )
     return Health(
-        status="degraded" if impaired else "available",
+        status="unavailable" if not stored else "degraded" if impaired else "available",
         service="qrshield-backend",
         version=request.app.version,
         # A scan can run from input to report. Capabilities say which checks it can use.
-        investigation_ready=complete,
+        investigation_ready=complete and stored,
         policy_version=service.policy.version,
-        fixture_mode=service.registry.simulated,
+        fixture_mode=registry.simulated,
         capabilities=capabilities,
     )
+
+
+def _check_health(providers: list[ProviderInfo], seen: dict[str, str | None]) -> tuple[str, str]:
+    """Configured is not the same as working, so nothing is called healthy before it answered."""
+    if not providers:
+        return "unavailable", "No provider configured"
+    if any(p.simulated for p in providers):
+        return "unknown", "Simulated test data"
+    codes = [seen[p.provider_id] for p in providers if p.provider_id in seen]
+    if not codes:
+        return "unknown", "Not used recently"
+    if any(code not in FAULTS for code in codes):
+        return "available", "Answered recently"
+    if all(code in ("quota", "provider_rate_limited") for code in codes):
+        return "degraded", "The allowance is used up for now"
+    return "degraded", "The last request failed"

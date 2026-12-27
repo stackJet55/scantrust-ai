@@ -1,0 +1,60 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/health",
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "status": "degraded",
+      "service": "qrshield-backend",
+      "version": "1.0.0-rc.1",
+      "investigation_ready": true,
+      "policy_version": "P1.1",
+      "fixture_mode": true,
+      "capabilities": [
+        {
+          "name": "input_processing",
+          "state": "available",
+          "detail": "Image and URL previews"
+        },
+        {
+          "name": "report_generation",
+          "state": "available",
+          "detail": "Policy engine loaded"
+        },
+        {
+          "name": "reference_data",
+          "state": "available",
+          "detail": "Pinned lists loaded"
+        },
+        {
+          "name": "dns_resolution",
+          "state": "unknown",
+          "detail": "Simulated test data"
+        },
+        {
+          "name": "destination_contact",
+          "state": "unknown",
+          "detail": "Simulated test data"
+        },
+        {
+          "name": "registration",
+          "state": "unknown",
+          "detail": "Simulated test data"
+        },
+        {
+          "name": "reputation",
+          "state": "unknown",
+          "detail": "Simulated test data"
+        },
+        {
+          "name": "ai_planning",
+          "state": "unknown",
+          "detail": "Simulated test data"
+        }
+      ]
+    }
+  }
+}

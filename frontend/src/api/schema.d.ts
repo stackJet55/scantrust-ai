@@ -333,7 +333,7 @@ export interface components {
          * CheckType
          * @enum {string}
          */
-        CheckType: "local_inspection" | "dns_resolution" | "destination_contact" | "registration" | "reputation";
+        CheckType: "local_inspection" | "dns_resolution" | "destination_contact" | "registration" | "reputation" | "ai_planning";
         /** ConsentRecord */
         ConsentRecord: {
             /** Disclosure Id */
@@ -381,7 +381,7 @@ export interface components {
          * @description What the recipient learns about the target.
          * @enum {string}
          */
-        DataScope: "hostname" | "registrable_domain" | "exact_url";
+        DataScope: "hostname" | "registrable_domain" | "exact_url" | "investigation_facts";
         /**
          * Decision
          * @enum {string}
@@ -554,6 +554,27 @@ export interface components {
          * @enum {string}
          */
         FindingKind: "corroborated_detection" | "unresolved_detection" | "rule_match" | "historical_detection" | "source_unavailable";
+        /**
+         * GuidanceCode
+         * @enum {string}
+         */
+        GuidanceCode: "verdict" | "invalid_certificate" | "blocked_destination" | "allow_check" | "try_later";
+        /**
+         * GuidanceItem
+         * @description One next step for one address. Listed in the order a person should read them.
+         */
+        GuidanceItem: {
+            code: components["schemas"]["GuidanceCode"];
+            /** Text */
+            text: string;
+            /** Masked Target */
+            masked_target: string;
+            /**
+             * Evidence Ids
+             * @default []
+             */
+            evidence_ids: string[];
+        };
         /** Health */
         Health: {
             /**
@@ -801,6 +822,12 @@ export interface components {
             accessibility: components["schemas"]["Accessibility"];
             /** Policy Blocks */
             policy_blocks: components["schemas"]["MissingCheck"][];
+            /**
+             * Guidance
+             * @description The verdict's advice first, then steps that would close gaps
+             * @default []
+             */
+            guidance: components["schemas"]["GuidanceItem"][];
             /** Findings */
             findings: components["schemas"]["Finding"][];
             /** Rules */
@@ -1056,6 +1083,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     create_session_api_v1_sessions_post: {
@@ -1078,6 +1114,15 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1114,6 +1159,15 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1196,6 +1250,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     preview_url_api_v1_preview_url_post: {
@@ -1256,6 +1319,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     start_api_v1_investigations_post: {
@@ -1307,6 +1379,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -1318,6 +1399,15 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1383,6 +1473,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     clear_api_v1_investigations__investigation_id__delete: {
@@ -1432,6 +1531,15 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1492,6 +1600,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -1503,6 +1620,15 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1570,6 +1696,15 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

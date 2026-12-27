@@ -32,15 +32,14 @@ from app.errors import ApiError, not_found
 from app.policy.loader import Policy
 from app.policy.references import References
 from app.services.consent import UnknownDisclosure, options_for, record_decisions
-from app.storage.cleanup import purge_idle_sessions
+from app.services.events import EventLog, InMemoryEvents, record_finish
+from app.services.expiry import finish_if_overdue
+from app.storage.cleanup import sweep
 from app.storage.repository import ActiveInvestigation, RecordGone, Repository, StaleWrite
 from app.tools.base import ToolRegistry
 from app.tools.qr import ImageRejected, decode_qr_image, label_payload
 from app.tools.targets import TargetBook
 from app.tools.urls import UrlRejected
-
-# A live worker stops itself at the deadline. This only catches work that was abandoned.
-ABANDONED_GRACE = timedelta(seconds=15)
 
 
 def _hash(token: str) -> str:
@@ -59,28 +58,39 @@ class Lifecycle:
     policy: Policy
     clock: Callable[[], datetime]
     new_id: Callable[[str], str] = field(default=new_id)
+    events: EventLog = field(default_factory=InMemoryEvents)
 
     # Sessions
 
     def create_session(self) -> SessionCreated:
         now = self.clock()
-        minutes = self.policy.limits.session_inactivity_minutes
-        purge_idle_sessions(self.repository, now, minutes)
+        sweep(self.repository, now)
         token = secrets.token_urlsafe(32)
-        self.repository.add_session(
-            SessionRecord(session_id=self.new_id("ses"), token_hash=_hash(token), last_seen_at=now)
+        session = SessionRecord(
+            session_id=self.new_id("ses"),
+            token_hash=_hash(token),
+            last_seen_at=now,
+            expires_at=now + self._idle_limit,
         )
+        self.repository.add_session(session)
         return SessionCreated(
-            token=token, expires_at=now + timedelta(minutes=minutes), inactivity_minutes=minutes
+            token=token,
+            expires_at=session.expires_at,
+            inactivity_minutes=self.policy.limits.session_inactivity_minutes,
         )
 
-    def authenticate(self, token: str) -> str:
+    @property
+    def _idle_limit(self) -> timedelta:
+        return timedelta(minutes=self.policy.limits.session_inactivity_minutes)
+
+    def authenticate(self, token: str, renew: bool = True) -> str:
         now = self.clock()
-        purge_idle_sessions(self.repository, now, self.policy.limits.session_inactivity_minutes)
-        session = self.repository.find_session(_hash(token))
+        session = self.repository.find_session(_hash(token), now)
         if session is None:
+            sweep(self.repository, now)
             raise ApiError(401, "invalid_session", "The session is missing or has expired.")
-        self.repository.touch_session(session.session_id, now)
+        if renew:
+            self.repository.touch_session(session.session_id, now, now + self._idle_limit)
         return session.session_id
 
     # Previews
@@ -144,11 +154,10 @@ class Lifecycle:
         self, session_id: str, kind: InputType, found: list[tuple[Candidate, str | None]]
     ) -> Preview:
         now = self.clock()
-        minutes = self.policy.limits.session_inactivity_minutes
         preview = Preview(
             preview_id=self.new_id("prv"),
             input_type=kind,
-            expires_at=now + timedelta(minutes=minutes),
+            expires_at=now + self._idle_limit,
             candidates=[candidate for candidate, _ in found],
         )
         record = PreviewRecord(
@@ -170,8 +179,9 @@ class Lifecycle:
             self._reconcile(existing)
         now = self.clock()
         fingerprint = _fingerprint(request)
+        key = _hash(request.idempotency_key)
         for existing in self.repository.investigations_for(session_id):
-            if existing.idempotency_key == request.idempotency_key:
+            if (existing.preview_id, existing.idempotency_key) == (request.preview_id, key):
                 return _same_request(existing, fingerprint)
         try:
             stored = self.repository.get_preview(request.preview_id, session_id)
@@ -195,7 +205,7 @@ class Lifecycle:
             session_id=session_id,
             preview_id=request.preview_id,
             candidate_id=request.candidate_id,
-            idempotency_key=request.idempotency_key,
+            idempotency_key=key,
             request_fingerprint=fingerprint,
             input_type=stored.preview.input_type,
             submitted_at=stored.submitted_at,
@@ -207,7 +217,7 @@ class Lifecycle:
             consents=self._decide(candidate.disclosures, request.grants, now, "grants"),
         )
         try:
-            record, _ = self.repository.start_investigation(record)
+            record, _ = self.repository.start_investigation(record, now)
         except ActiveInvestigation:
             raise ApiError(
                 409, "investigation_active", "An investigation is already in progress."
@@ -239,19 +249,8 @@ class Lifecycle:
 
     def _reconcile(self, record: InvestigationRecord) -> InvestigationRecord:
         """Finish a paused or abandoned investigation whose time has run out."""
-        if record.status in TERMINAL:
-            return record
-        waiting = record.status == InvestigationStatus.AWAITING_CONSENT
-        limit = record.deadline_at + (timedelta(0) if waiting else ABANDONED_GRACE)
-        now = self.clock()
-        if now < limit:
-            return record
-        finalize(record, now, StopReason.DEADLINE)
         try:
-            self.repository.save_investigation(record)
-            return record
-        except StaleWrite:
-            return self.repository.get_investigation(record.investigation_id)
+            return finish_if_overdue(self.repository, self.events, record, self.clock())
         except RecordGone:
             raise not_found() from None
 
@@ -293,14 +292,16 @@ class Lifecycle:
                 return to_view(record)
             if record.status in TERMINAL:
                 raise ApiError(409, "already_finished", "The investigation has already finished.")
-            finalize(record, self.clock(), StopReason.CANCELLED)
+            now = self.clock()
+            finalize(record, now, StopReason.CANCELLED)
             try:
-                self.repository.save_investigation(record)
-                return to_view(record)
+                self.repository.save_investigation(record, now)
             except StaleWrite:
                 continue
             except RecordGone:
                 raise not_found() from None
+            record_finish(self.events, record, now)
+            return to_view(record)
         raise ApiError(503, "busy", "The investigation is busy. Try again.", retryable=True)
 
     def clear(self, session_id: str, investigation_id: str) -> None:
@@ -309,7 +310,7 @@ class Lifecycle:
 
     def _save(self, record: InvestigationRecord) -> None:
         try:
-            self.repository.save_investigation(record)
+            self.repository.save_investigation(record, self.clock())
         except StaleWrite:
             raise _stale() from None
         except RecordGone:

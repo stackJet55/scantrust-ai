@@ -7,6 +7,7 @@ import {
   RotateCcw,
   Route as RouteIcon,
   ScanSearch,
+  Signpost,
   type LucideIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -15,6 +16,7 @@ import { Details } from "./Details";
 import { Findings, NotChecked } from "./Findings";
 import { Route } from "./Route";
 import type { Report } from "@/api/types";
+import { Address } from "@/components/Address";
 import { ModuleMark } from "@/components/ModuleMark";
 import { ScreenTitle } from "@/components/ScreenTitle";
 import { Steps } from "@/components/Steps";
@@ -40,6 +42,33 @@ function Section({
       </h2>
       {children}
     </section>
+  );
+}
+
+/** The backend's advice beyond the verdict's own, told once with every address it concerns. */
+function NextSteps({ report }: { report: Report }) {
+  const steps = new Map<string, string[]>();
+  for (const { code, text, masked_target } of report.guidance) {
+    if (code !== "verdict") steps.set(text, [...(steps.get(text) ?? []), masked_target]);
+  }
+  if (steps.size === 0) return null;
+  return (
+    <Section title="What to do next" icon={Signpost}>
+      <ul className="space-y-4">
+        {[...steps].map(([text, addresses]) => (
+          <li key={text}>
+            <p className="font-semibold">{text}</p>
+            <ul className="mt-1 space-y-1">
+              {addresses.map((address) => (
+                <li key={address}>
+                  <Address className="text-quiet" address={address} />
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
+    </Section>
   );
 }
 
@@ -101,6 +130,7 @@ export function ReportScreen({ report, providers, onRestart }: Props) {
           </p>
         </div>
       </div>
+      <NextSteps report={report} />
       <div className="report-grid">
         <Section title="Score" icon={ChartNoAxesColumn}>
           <ScoreTally report={report} />

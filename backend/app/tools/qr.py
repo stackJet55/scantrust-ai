@@ -1,17 +1,34 @@
 """Decode QR images in memory and label each payload."""
 
 import io
+import math
 import re
 from dataclasses import dataclass
 
-import cv2
-import numpy as np
-from PIL import Image
+import zxingcpp
+from PIL import Image, ImageChops, ImageOps
 
 from app.contracts.inputs import CandidateType
 from app.policy.loader import Limits
 
 _FORMATS = {"image/png": "PNG", "image/jpeg": "JPEG", "image/webp": "WEBP"}
+
+# Searching takes longer the more shapes look like the corner of a code, and thousands of them fit
+# into a large image. Up to this size the worst case takes seconds, and photos lose no codes.
+SCANNED_PIXELS = 4_000_000
+# A picture full of tiny drawn corners has strong contrast almost everywhere. It is searched at half
+# the size, which takes a quarter of the time. Photos and pages of small print stay below the share.
+BUSY_PIXELS = 2_000_000
+BUSY_SHARE = 0.4
+BUSY_CONTRAST = 16  # corners fainter than this are not found
+
+# A JPEG may paint the whole picture again and again, and each time takes only 80 bytes. Real ones
+# do it about 10 times. The other limit is far above what the largest picture needs.
+JPEG_SCANS = 50
+JPEG_MARKERS = 1_000
+# Leaves out what only looks like a marker inside the picture data, and markers without a size.
+_JPEG_MARKER = re.compile(rb"\xff([^\x00\x01\xd0-\xd8\xff])")
+_SCAN, _END, _ARITHMETIC = b"\xda", b"\xd9", (b"\xc9", b"\xca")
 
 
 class ImageRejected(ValueError):
@@ -55,8 +72,7 @@ def decode_qr_image(data: bytes, declared_type: str | None, limits: Limits) -> l
         raise ImageRejected(
             "type_mismatch", "The file's content does not match its declared type.", 415
         )
-    pixels = _load_grayscale(data, _FORMATS[actual_type], limits)
-    payloads = _detect(pixels)
+    payloads = _detect(_load_grayscale(data, _FORMATS[actual_type], limits))
     if not any(payloads):
         raise ImageRejected(
             "no_qr_found",
@@ -65,8 +81,26 @@ def decode_qr_image(data: bytes, declared_type: str | None, limits: Limits) -> l
     return payloads
 
 
-def _load_grayscale(data: bytes, image_format: str, limits: Limits) -> np.ndarray:
+def _check_jpeg(data: bytes) -> None:
+    """Refuse files made to keep the decoder busy: a small one could take more than an hour."""
+    scans = position = 0
+    for _ in range(JPEG_MARKERS):
+        marker = _JPEG_MARKER.search(data, position)
+        if marker is None or marker[1] == _END:
+            return
+        scans += marker[1] == _SCAN
+        # Arithmetic coding is slow as well, and browsers do not show such pictures.
+        if scans > JPEG_SCANS or marker[1] in _ARITHMETIC:
+            break
+        size = data[marker.end() : marker.end() + 2]
+        position = marker.end() + int.from_bytes(size)
+    raise ValueError("unusual JPEG")
+
+
+def _load_grayscale(data: bytes, image_format: str, limits: Limits) -> Image.Image:
     try:
+        if image_format == "JPEG":
+            _check_jpeg(data)
         with Image.open(io.BytesIO(data), formats=[image_format]) as image:
             # Header only so far. Check the size before any pixels are decoded.
             width, height = image.size
@@ -75,11 +109,15 @@ def _load_grayscale(data: bytes, image_format: str, limits: Limits) -> np.ndarra
                 or max(width, height) > limits.image_max_side
             ):
                 raise ImageRejected("dimensions_too_large", "The image has too many pixels.")
+            size = _reduced(image.size, SCANNED_PIXELS)
+            image.draft("L", size)  # JPEG can be decoded at a smaller size straight away
+            gray = image.convert("L")
             if image.has_transparency_data:
-                rgba = image.convert("RGBA")
-                white = Image.new("RGBA", rgba.size, "white")
-                return np.asarray(Image.alpha_composite(white, rgba).convert("L"))
-            return np.asarray(image.convert("L"))
+                on_white = Image.new("L", image.size, "white")
+                on_white.paste(gray, mask=image.convert("RGBA").getchannel("A"))
+                gray = on_white
+            gray = gray if gray.size == size else gray.resize(size, reducing_gap=2)
+            return gray.resize(_reduced(size, BUSY_PIXELS)) if _is_busy(gray) else gray
     except ImageRejected:
         raise
     except Exception:
@@ -89,48 +127,42 @@ def _load_grayscale(data: bytes, image_format: str, limits: Limits) -> np.ndarra
         ) from None
 
 
-def _detect(pixels: np.ndarray) -> list[str | None]:
-    # A white border restores the quiet zone on tightly cropped codes.
-    padded = cv2.copyMakeBorder(pixels, 32, 32, 32, 32, cv2.BORDER_CONSTANT, value=255)
-    longest = max(padded.shape)
-    scales = [1.0]
-    if longest < 1200:
-        scales.append(2.0)
-    if longest > 1600:
-        scales.append(1200 / longest)
-
-    best: list[str | None] = []
-    for scale in scales:
-        interpolation = cv2.INTER_AREA if scale < 1 else cv2.INTER_CUBIC
-        view = (
-            padded
-            if scale == 1
-            else cv2.resize(padded, None, fx=scale, fy=scale, interpolation=interpolation)
-        )
-        found = _detect_once(view)
-        if sum(p is not None for p in found) > sum(p is not None for p in best):
-            best = found
-        if best and None not in best:
-            break
-    return best
+def _reduced(size: tuple[int, int], pixels: int) -> tuple[int, int]:
+    width, height = size
+    scale = min(1, math.sqrt(pixels / (width * height)))
+    return max(1, round(width * scale)), max(1, round(height * scale))
 
 
-def _detect_once(view: np.ndarray) -> list[str | None]:
-    detector = cv2.QRCodeDetector()
-    try:
-        ok, payloads, points, _ = detector.detectAndDecodeBytesMulti(view)
-        if not ok or points is None:
-            single, corners, _ = detector.detectAndDecodeBytes(view)
-            payloads, points = ([single], corners) if single else ([], [])
-    except cv2.error:
-        return []
-    found = [
-        (quad.reshape(-1, 2).min(axis=0), _to_text(payload))
-        for payload, quad in zip(payloads, points, strict=True)
-    ]
-    row_height = max(view.shape[0] / 10, 1)
-    found.sort(key=lambda item: (int(item[0][1] // row_height), float(item[0][0])))
-    return [text for _, text in found]
+def _is_busy(gray: Image.Image) -> bool:
+    """Whether neighboring pixels differ strongly in a large part of the picture."""
+    steps = ImageChops.difference(gray, ImageChops.offset(gray, 1, 0)).histogram()
+    return sum(steps[BUSY_CONTRAST:]) > BUSY_SHARE * sum(steps)
+
+
+def _detect(gray: Image.Image) -> list[str | None]:
+    # Without a white border, parts of a code at the edge are sometimes reported as another code.
+    padded = ImageOps.expand(gray, border=32, fill="white")
+    codes = zxingcpp.read_barcodes(
+        padded, formats=zxingcpp.BarcodeFormat.QRCodeModel2, return_errors=True
+    )
+    return _in_reading_order(codes)
+
+
+def _in_reading_order(codes: list[zxingcpp.Barcode]) -> list[str | None]:
+    """Row by row. Codes side by side have the same middle, even when their sizes differ."""
+    found = []
+    for code in codes:
+        place = code.position
+        corners = (place.top_left, place.top_right, place.bottom_left, place.bottom_right)
+        across, down = [c.x for c in corners], [c.y for c in corners]
+        text = _to_text(code.bytes) if code.valid else None
+        found.append(((min(down) + max(down)) / 2, max(down) - min(down), min(across), text))
+    rows: list[tuple[float, list[tuple[int, str | None]]]] = []
+    for middle, height, left, text in sorted(found, key=lambda item: item[0]):
+        if not rows or middle - rows[-1][0] > height / 2:
+            rows.append((middle, []))
+        rows[-1][1].append((left, text))
+    return [text for _, row in rows for _, text in sorted(row, key=lambda item: item[0])]
 
 
 def _to_text(payload: bytes) -> str | None:

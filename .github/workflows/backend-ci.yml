@@ -26,3 +26,39 @@ jobs:
       - run: uv run pytest
       - name: Check that the committed API schema and examples are current
         run: uv run python -m scripts.export_contract --check
+
+  # The same tests with PostgreSQL as well, in a throwaway container. No provider and no hosted
+  # database is used.
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+      - run: uv sync --locked --python 3.12
+      - run: docker compose -f tests/compose.yaml up -d --wait
+      - run: uv run --env-file tests/database.env pytest
+
+  # The packaged image and the AWS templates. Nothing is published and no cloud account is used.
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+      - run: uvx cfn-lint==1.64.0 -- ../infra/aws/registry.yaml ../infra/aws/service.yaml
+      - run: docker build --platform linux/amd64 --provenance=false -t qrshield-backend:test .
+      - run: uv sync --locked --python 3.12
+      - run: uv run pytest tests/image
+        env:
+          TEST_IMAGE: qrshield-backend:test

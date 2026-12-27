@@ -112,8 +112,8 @@ export function Header({ health, onRetry }: { health: HealthState; onRetry: () =
         health.status !== "available" && (
           <div className="service-notice" role="status">
             {health.status === "degraded"
-              ? "Some outside checks are unavailable."
-              : "The status of outside checks is unknown."}
+              ? "Some outside services are unavailable."
+              : "The status of outside services is unknown."}
           </div>
         )
       )}

@@ -1,0 +1,19 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/investigations/inv-example-012/report",
+    "body": null
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "report_not_ready",
+        "message": "The investigation has not finished.",
+        "field": null,
+        "retryable": true,
+        "request_id": "req-example"
+      }
+    }
+  }
+}

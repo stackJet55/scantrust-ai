@@ -1,0 +1,21 @@
+[
+  "Stage=staging",
+  "ImageUri=123456789012.dkr.ecr.eu-central-1.amazonaws.com/qrshield-backend@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "PortalOrigins=https://portal.example",
+  "AlertEmail=recovery@portal.example",
+  "MonthlyBudget=10",
+  "ReservedConcurrency=0",
+  "DatabaseSecret=qrshield/staging/database",
+  "ProviderSecret=",
+  "SecretsRevision=1",
+  "ResolverName=",
+  "ResolverAddresses=",
+  "ResolverNotice=",
+  "VirusTotal=false",
+  "VirusTotalNotice=",
+  "Gemini=false",
+  "GeminiModel=",
+  "GeminiNotice=",
+  "GeminiPerMinute=5",
+  "GeminiPerDay=100"
+]

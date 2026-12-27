@@ -121,8 +121,8 @@
   place-items: center;
   position: relative;
   flex-shrink: 0;
-  width: 23px;
-  height: 23px;
+  width: 24px;
+  height: 24px;
   border-radius: 7px;
   border: 1.5px solid var(--color-quiet);
   margin-left: auto;

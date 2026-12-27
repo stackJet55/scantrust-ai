@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 from app.contracts.base import ErrorBody, ErrorResponse
+from app.storage.repository import StorageUnavailable
 
 log = logging.getLogger(__name__)
 
@@ -36,17 +37,26 @@ def not_found() -> ApiError:
 
 def documented(*statuses: int) -> dict[int | str, dict]:
     """OpenAPI entries for the error responses a route can return."""
-    return {status: {"model": ErrorResponse} for status in (*statuses, 500)}
+    return {status: {"model": ErrorResponse} for status in (*statuses, 500, 503)}
+
+
+def internal_error(request_id: str) -> JSONResponse:
+    message = "Something went wrong. Try again."
+    return _body(request_id, ApiError(500, "internal_error", message, retryable=True))
 
 
 def _respond(request: Request, error: ApiError) -> JSONResponse:
+    return _body(getattr(request.state, "request_id", "unknown"), error)
+
+
+def _body(request_id: str, error: ApiError) -> JSONResponse:
     body = ErrorResponse(
         error=ErrorBody(
             code=error.code,
             message=error.message,
             field=error.field,
             retryable=error.retryable,
-            request_id=getattr(request.state, "request_id", "unknown"),
+            request_id=request_id,
         )
     )
     headers = {"WWW-Authenticate": "Bearer"} if error.status == 401 else None
@@ -87,10 +97,10 @@ def install_error_handlers(app: FastAPI) -> None:
         )
         return _respond(request, ApiError(status, code, message))
 
-    @app.exception_handler(Exception)
-    async def unexpected(request: Request, error: Exception) -> JSONResponse:
-        log.error("unhandled error=%s", type(error).__name__)
+    @app.exception_handler(StorageUnavailable)
+    async def storage_unavailable(request: Request, error: StorageUnavailable) -> JSONResponse:
+        log.error("storage_unavailable error=%s", error)
         return _respond(
             request,
-            ApiError(500, "internal_error", "Something went wrong. Try again.", retryable=True),
+            ApiError(503, "unavailable", "The service is unavailable. Try again.", retryable=True),
         )

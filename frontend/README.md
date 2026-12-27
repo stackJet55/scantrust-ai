@@ -18,12 +18,14 @@ to use another address.
 | Task                                     | Command                                                                   |
 | ---------------------------------------- | ------------------------------------------------------------------------- |
 | Unit tests                               | `npm test`                                                                |
-| Browser tests, desktop and phone         | `npx playwright install chromium-headless-shell` once, then `npm run e2e` |
+| Browser tests                            | `npx playwright install chromium-headless-shell` once, then `npm run e2e` |
 | Lint and formatting                      | `npm run lint`                                                            |
 | Type check and production build          | `npm run build`                                                           |
 | Update API types after a contract change | `npm run api:types`                                                       |
 
-Browser tests start their own backend with simulated checks, so they need `uv` installed.
+Browser tests start their own backends with simulated checks, so they need `uv` installed. They run
+four times: on a desktop, on a phone, with the optional planning model, and with the API on another
+origin.
 
 ## Layout
 
@@ -44,16 +46,26 @@ Browser tests start their own backend with simulated checks, so they need `uv` i
 
 ## Hosting on Vercel
 
-`vercel.json` sets the build and security headers. Set the project's root directory to `frontend`.
-The browser tests run under the same headers. Nothing has been deployed yet.
+`vercel.json` sets the build and the security headers. Set the project's root directory to
+`frontend`. The browser tests run under the same headers. Nothing has been deployed yet.
 
-The app needs its API on the same origin. Once the backend has a public address, add this to
-`vercel.json`:
+The page can reach the API in two ways. Both pass the browser tests. The team has not chosen yet, and
+[decision 0009](../docs/decisions/0009-web-app-address.md) has the reasons.
+
+**The API on its own address (proposed).** Three settings have to match:
+
+1. `VITE_API_BASE_URL` in the Vercel project is the address of the API, without `/api`. Preview and
+   production can have different ones.
+2. `connect-src` in `vercel.json` allows that address: `connect-src 'self' https://BACKEND_ADDRESS`.
+3. `CORS_ORIGINS` in the backend lists the origin of the page (`PortalOrigins` in
+   [infra/aws](../infra/aws/README.md)).
+
+**Passed on by Vercel.** Leave `VITE_API_BASE_URL` empty and add this to `vercel.json`. Preview and
+production then use the same backend, because the file is the same for both:
 
 ```json
 "rewrites": [{ "source": "/api/:path*", "destination": "https://BACKEND_ADDRESS/api/:path*" }]
 ```
 
-Calling the backend on a different origin instead needs CORS in the backend, `VITE_API_BASE_URL`,
-and that origin in the `connect-src` header. Large images may exceed the host's request limit until
-direct uploads arrive with `POST /uploads`.
+On AWS, images above about 4.5 MB do not fit into a request yet
+([0001](../docs/decisions/0001-hosted-storage.md)).

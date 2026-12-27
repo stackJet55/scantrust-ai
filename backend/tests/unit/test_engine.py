@@ -2,11 +2,13 @@ from datetime import timedelta
 
 import pytest
 
-from app.contracts.actions import CheckType
+from app.contracts.actions import CheckStatus, CheckType
 from app.contracts.evidence import CertificateResult
-from app.contracts.reports import Coverage, RuleStatus, Score
+from app.contracts.records import InvestigationRecord
+from app.contracts.reports import Coverage, RuleStatus, Score, StopReason
 from app.engine.coverage import assess_coverage
 from app.engine.facts import build_chain, classify_detections
+from app.engine.report import build_report
 from app.engine.scoring import calculate_score, evaluate_rules
 from app.engine.verdict import decide_verdict
 from tests.helpers import Case
@@ -265,3 +267,78 @@ def test_high_risk_does_not_need_complete_coverage(policy):
         coverage=complete("Partial"), policy=policy,
     )  # fmt: skip
     assert (decision.verdict, decision.decision_row) == ("High risk", 1)
+
+
+def build(case, stop=StopReason.NO_PERMITTED_ACTION):
+    """A report from hand-made evidence."""
+    record = InvestigationRecord(
+        investigation_id="inv-test", session_id="s", preview_id="p", candidate_id="c",
+        idempotency_key="k", request_fingerprint="f", input_type="url", submitted_at=case.now,
+        selected_target_id=case.targets[0].target_id, policy=case.policy, started_at=case.now,
+        deadline_at=case.now + timedelta(seconds=90), targets=case.targets, consents=[],
+        evidence=case.evidence,
+    )  # fmt: skip
+    return build_report(record, case.now, stop)
+
+
+def fail(case, target, check, status, *, source="a", code=None, reason="no answer"):
+    case.add(target, check, None, source=source)
+    case.evidence[-1] = case.evidence[-1].model_copy(
+        update={"status": status, "reason_code": code, "reason": reason}
+    )
+
+
+def test_guidance_is_ordered_and_told_once_per_address(case):
+    """RP-01, scenario M."""
+    url = case.url("https://www.example.com/")
+    fail(case, url, CheckType.REPUTATION, CheckStatus.QUOTA_EXHAUSTED, source="a", code="quota")
+    fail(case, url, CheckType.REPUTATION, CheckStatus.DECLINED, source="b", reason="declined")
+    fail(case, url, CheckType.REPUTATION, CheckStatus.TIMED_OUT, source="c", reason="slow")
+    case.add(url, CheckType.DESTINATION, CertificateResult(valid=False, failure="expired"))
+    fail(case, url, CheckType.DESTINATION, CheckStatus.UNAVAILABLE, code="invalid_certificate")
+    report = build(case)
+    assert [(g.code.value, len(g.evidence_ids)) for g in report.guidance] == [
+        ("verdict", 0), ("invalid_certificate", 1), ("allow_check", 1), ("try_later", 2),
+    ]  # fmt: skip
+    assert report.guidance[0].text == report.verdict.guidance
+    known = {e.evidence_id for e in report.evidence}
+    assert all(set(g.evidence_ids) <= known for g in report.guidance)
+
+
+def test_a_recovered_check_needs_no_advice(case):
+    url = case.url("https://www.example.com/")
+    fail(case, url, CheckType.DESTINATION, CheckStatus.TIMED_OUT, source="probe")
+    case.answers(url)
+    case.lookup(url, "no_match")
+    assert [g.code.value for g in build(case).guidance] == ["verdict"]
+
+
+def test_the_same_failure_from_two_sources_is_one_finding(case):
+    url = case.url("https://www.example.com/")
+    for source in ("b", "a"):
+        fail(case, url, CheckType.REPUTATION, CheckStatus.TIMED_OUT, source=source)
+    findings = [f for f in build(case).findings if f.kind == "source_unavailable"]
+    assert len(findings) == 1
+    assert findings[0].sources == ["a", "b"] and len(findings[0].evidence_ids) == 2
+
+
+@pytest.mark.parametrize("result", ["detection", "no_match"])
+def test_stale_results_are_named_as_the_gap(case, result):
+    """EV-07. An old result stays visible and counts for nothing."""
+    url = case.url("https://www.example.com/")
+    case.answers(url)
+    case.lookup(url, result, at=case.now - timedelta(hours=25))
+    report = build(case)
+    gap = next(c for c in report.coverage.checks if c.check == "final_url_reputation")
+    assert not gap.satisfied and "older than 24 hours" in gap.reason
+    assert report.score.raw == 0 and report.verdict.verdict == "Inconclusive"
+
+
+def test_evidence_from_another_scan_is_ignored(case):
+    url = case.url("https://www.example.com/")
+    case.answers(url)
+    case.lookup(url, "no_match")
+    for item in case.evidence[1:]:
+        item.investigation_id = "inv-other"
+    report = build(case)
+    assert report.final is None and report.coverage.status == "Partial"

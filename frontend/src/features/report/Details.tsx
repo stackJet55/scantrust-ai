@@ -87,7 +87,9 @@ export function Details({ report, providers }: Props) {
                 <p className="font-semibold">
                   {CHECK[action.check]} by {sourceName(action.provider_id, providers)}:{" "}
                   {checkStatus(action.status)}
-                  {action.attempt > 1 && `, attempt ${action.attempt}`}
+                  {/* Asking the model again is a new question, not a retry. */}
+                  {action.attempt > 1 &&
+                    `, ${action.check === "ai_planning" ? "question" : "attempt"} ${action.attempt}`}
                 </p>
                 {target && <Address className="block" address={target.masked} />}
                 <p>Why: {action.purpose}</p>

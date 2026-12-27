@@ -1,0 +1,31 @@
+# A throwaway PostgreSQL with the schema applied, for the database tests. From backend/:
+#   docker compose -f tests/compose.yaml up -d --wait
+#   uv run --env-file tests/database.env pytest
+#   docker compose -f tests/compose.yaml down
+name: qrshield-tests
+services:
+  database:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: test
+    ports: ["127.0.0.1:55432:5432"]
+    tmpfs: /var/lib/postgresql/data
+    volumes:
+      - ../../infra/database/schema.sql:/docker-entrypoint-initdb.d/2-schema.sql:ro
+    configs:
+      - source: browser-roles
+        target: /docker-entrypoint-initdb.d/1-browser-roles.sql
+      - source: password
+        target: /docker-entrypoint-initdb.d/3-password.sql
+    healthcheck:
+      # Over the network, which PostgreSQL opens only after running the files above.
+      test: pg_isready -h 127.0.0.1 -U postgres
+      interval: 1s
+      retries: 30
+configs:
+  browser-roles: # Supabase has these. The tests check that they can read nothing.
+    content: |
+      create role anon nologin;
+      create role authenticated nologin;
+  password:
+    content: alter role qrshield_backend password 'test';

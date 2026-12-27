@@ -1,12 +1,17 @@
 from fastapi import APIRouter, Request
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
+from starlette.formparsers import MultiPartParser
 
 from app.api.deps import Service, SessionId
 from app.contracts.inputs import Preview, UrlPreviewRequest
 from app.errors import ApiError, documented
 
 router = APIRouter(prefix="/preview", tags=["preview"])
+
+# Starlette moves uploads over 1 MiB to a temporary file. Raw QR bytes must never reach a disk,
+# so everything the request guard lets through stays in memory.
+MultiPartParser.spool_max_size = 11 * 1024 * 1024
 
 _UPLOAD_SCHEMA = {
     "requestBody": {

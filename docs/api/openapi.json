@@ -3,7 +3,7 @@
   "info": {
     "title": "QRShield API",
     "description": "Investigates where a QR code or link leads. No result certifies safety.",
-    "version": "0.1.0"
+    "version": "1.0.0-rc.1"
   },
   "paths": {
     "/api/v1/health": {
@@ -27,6 +27,16 @@
           },
           "500": {
             "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -66,6 +76,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -94,6 +114,16 @@
           },
           "500": {
             "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -199,6 +229,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -276,6 +316,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -344,6 +394,16 @@
               }
             }
           },
+          "413": {
+            "description": "Request Entity Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Unprocessable Entity",
             "content": {
@@ -356,6 +416,16 @@
           },
           "500": {
             "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -446,6 +516,16 @@
               }
             },
             "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         }
       },
@@ -515,6 +595,16 @@
               }
             },
             "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         }
       }
@@ -594,6 +684,16 @@
             },
             "description": "Conflict"
           },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -613,6 +713,16 @@
               }
             },
             "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         }
       }
@@ -701,6 +811,16 @@
               }
             },
             "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         }
       }
@@ -780,16 +900,6 @@
             },
             "description": "Unprocessable Entity"
           },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          },
           "500": {
             "content": {
               "application/json": {
@@ -799,6 +909,16 @@
               }
             },
             "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         }
       }
@@ -1112,7 +1232,8 @@
           "dns_resolution",
           "destination_contact",
           "registration",
-          "reputation"
+          "reputation",
+          "ai_planning"
         ],
         "title": "CheckType"
       },
@@ -1228,7 +1349,8 @@
         "enum": [
           "hostname",
           "registrable_domain",
-          "exact_url"
+          "exact_url",
+          "investigation_facts"
         ],
         "title": "DataScope",
         "description": "What the recipient learns about the target."
@@ -1655,6 +1777,49 @@
           "source_unavailable"
         ],
         "title": "FindingKind"
+      },
+      "GuidanceCode": {
+        "type": "string",
+        "enum": [
+          "verdict",
+          "invalid_certificate",
+          "blocked_destination",
+          "allow_check",
+          "try_later"
+        ],
+        "title": "GuidanceCode"
+      },
+      "GuidanceItem": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/GuidanceCode"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "masked_target": {
+            "type": "string",
+            "title": "Masked Target"
+          },
+          "evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Evidence Ids",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "text",
+          "masked_target"
+        ],
+        "title": "GuidanceItem",
+        "description": "One next step for one address. Listed in the order a person should read them."
       },
       "Health": {
         "properties": {
@@ -2292,6 +2457,15 @@
             },
             "type": "array",
             "title": "Policy Blocks"
+          },
+          "guidance": {
+            "items": {
+              "$ref": "#/components/schemas/GuidanceItem"
+            },
+            "type": "array",
+            "title": "Guidance",
+            "description": "The verdict's advice first, then steps that would close gaps",
+            "default": []
           },
           "findings": {
             "items": {

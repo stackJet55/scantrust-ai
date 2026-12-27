@@ -1,0 +1,274 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/investigations/inv-example-003",
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "investigation_id": "inv-example-003",
+      "status": "completed",
+      "revision": 28,
+      "policy_version": "P1.1",
+      "selected_target": {
+        "target_id": "tgt-001",
+        "scope": "url",
+        "masked": "https://bit.ly/qr-demo",
+        "host": "bit.ly",
+        "registrable_domain": "bit.ly"
+      },
+      "started_at": "2026-12-26T12:00:00Z",
+      "deadline_at": "2026-12-26T12:01:30Z",
+      "completed_steps": 12,
+      "timeline": [
+        {
+          "action_id": "act-001",
+          "investigation_id": "inv-example-003",
+          "check": "local_inspection",
+          "target_id": "tgt-001",
+          "provider_id": null,
+          "trigger_evidence_ids": [],
+          "purpose": "Inspect the address before any outside contact",
+          "attempt": 1,
+          "status": "completed",
+          "started_at": "2026-12-26T12:00:00Z",
+          "ended_at": "2026-12-26T12:00:00Z",
+          "result_ids": [
+            "ev-001"
+          ],
+          "outcome": "The address was inspected."
+        },
+        {
+          "action_id": "act-002",
+          "investigation_id": "inv-example-003",
+          "check": "dns_resolution",
+          "target_id": "tgt-002",
+          "provider_id": "fixture-dns",
+          "trigger_evidence_ids": [
+            "ev-001"
+          ],
+          "purpose": "Check that the host exists and is public",
+          "attempt": 1,
+          "status": "completed",
+          "started_at": "2026-12-26T12:00:00Z",
+          "ended_at": "2026-12-26T12:00:00Z",
+          "result_ids": [
+            "ev-002"
+          ],
+          "outcome": "The host name resolves."
+        },
+        {
+          "action_id": "act-003",
+          "investigation_id": "inv-example-003",
+          "check": "destination_contact",
+          "target_id": "tgt-001",
+          "provider_id": "destination-site",
+          "trigger_evidence_ids": [
+            "ev-001"
+          ],
+          "purpose": "Find the destination hidden by a link shortener (R-07)",
+          "attempt": 1,
+          "status": "completed",
+          "started_at": "2026-12-26T12:00:00Z",
+          "ended_at": "2026-12-26T12:00:00Z",
+          "result_ids": [
+            "ev-003",
+            "ev-004"
+          ],
+          "outcome": "HTTP 301 redirects to another address."
+        },
+        {
+          "action_id": "act-004",
+          "investigation_id": "inv-example-003",
+          "check": "local_inspection",
+          "target_id": "tgt-004",
+          "provider_id": null,
+          "trigger_evidence_ids": [
+            "ev-004"
+          ],
+          "purpose": "Inspect the address before any outside contact",
+          "attempt": 1,
+          "status": "completed",
+          "started_at": "2026-12-26T12:00:00Z",
+          "ended_at": "2026-12-26T12:00:00Z",
+          "result_ids": [
+            "ev-005"
+          ],
+          "outcome": "The address was inspected."
+        },
+        {
+          "action_id": "act-005",
+          "investigation_id": "inv-example-003",
+          "check": "ai_planning",
+          "target_id": "tgt-001",
+          "provider_id": "fixture-gemini",
+          "trigger_evidence_ids": [
+            "ev-001"
+          ],
+          "purpose": "Suggest which open question to check first",
+          "attempt": 1,
+          "status": "policy_blocked",
+          "started_at": "2026-12-26T12:00:00Z",
+          "ended_at": "2026-12-26T12:00:00Z",
+          "result_ids": [],
+          "outcome": "It suggested nothing that is allowed. The fixed order continues."
+        },
+        {
+          "action_id": "act-006",
+          "investigation_id": "inv-example-003",
+          "check": "registration",
+          "target_id": "tgt-003",
+          "provider_id": "fixture-registration",
+          "trigger_evidence_ids": [
+            "ev-001"
+          ],
+          "purpose": "Find the age of the domain (R-08, R-09)",
+          "attempt": 1,
+          "status": "completed",
+          "started_at": "2026-12-26T12:00:00Z",
+          "ended_at": "2026-12-26T12:00:00Z",
+          "result_ids": [
+            "ev-006"
+          ],
+          "outcome": "A registration date was found."
+        },
+        {
+          "action_id": "act-007",
+          "investigation_id": "inv-example-003",
+          "check": "reputation",
+          "target_id": "tgt-001",
+          "provider_id": "fixture-reputation-a",
+          "trigger_evidence_ids": [
+            "ev-001"
+          ],
+          "purpose": "Check for existing reports about this address",
+          "attempt": 1,
+          "status": "completed",
+          "started_at": "2026-12-26T12:00:00Z",
+          "ended_at": "2026-12-26T12:00:00Z",
+          "result_ids": [
+            "ev-007"
+          ],
+          "outcome": "The source has no known match for this exact address."
+        },
+        {
+          "action_id": "act-008",
+          "investigation_id": "inv-example-003",
+          "check": "dns_resolution",
+          "target_id": "tgt-005",
+          "provider_id": "fixture-dns",
+          "trigger_evidence_ids": [
+            "ev-005"
+          ],
+          "purpose": "Check that the host exists and is public",
+          "attempt": 1,
+          "status": "completed",
+          "started_at": "2026-12-26T12:00:00Z",
+          "ended_at": "2026-12-26T12:00:00Z",
+          "result_ids": [
+            "ev-008"
+          ],
+          "outcome": "The host name resolves."
+        },
+        {
+          "action_id": "act-009",
+          "investigation_id": "inv-example-003",
+          "check": "destination_contact",
+          "target_id": "tgt-004",
+          "provider_id": "destination-site",
+          "trigger_evidence_ids": [
+            "ev-005"
+          ],
+          "purpose": "Confirm where the link ends",
+          "attempt": 1,
+          "status": "completed",
+          "started_at": "2026-12-26T12:00:00Z",
+          "ended_at": "2026-12-26T12:00:00Z",
+          "result_ids": [
+            "ev-009",
+            "ev-010"
+          ],
+          "outcome": "The site answered with HTTP 200."
+        },
+        {
+          "action_id": "act-010",
+          "investigation_id": "inv-example-003",
+          "check": "reputation",
+          "target_id": "tgt-004",
+          "provider_id": "fixture-reputation-a",
+          "trigger_evidence_ids": [
+            "ev-005"
+          ],
+          "purpose": "Check for existing reports about this address",
+          "attempt": 1,
+          "status": "completed",
+          "started_at": "2026-12-26T12:00:00Z",
+          "ended_at": "2026-12-26T12:00:00Z",
+          "result_ids": [
+            "ev-011"
+          ],
+          "outcome": "The source lists this exact address as harmful."
+        },
+        {
+          "action_id": "act-011",
+          "investigation_id": "inv-example-003",
+          "check": "reputation",
+          "target_id": "tgt-004",
+          "provider_id": "fixture-reputation-b",
+          "trigger_evidence_ids": [
+            "ev-011"
+          ],
+          "purpose": "Seek independent confirmation of a detection",
+          "attempt": 1,
+          "status": "unavailable",
+          "started_at": "2026-12-26T12:00:00Z",
+          "ended_at": "2026-12-26T12:00:00Z",
+          "result_ids": [
+            "ev-012"
+          ],
+          "outcome": "The source returned no result."
+        },
+        {
+          "action_id": "act-012",
+          "investigation_id": "inv-example-003",
+          "check": "registration",
+          "target_id": "tgt-006",
+          "provider_id": "fixture-registration",
+          "trigger_evidence_ids": [
+            "ev-005"
+          ],
+          "purpose": "Find the age of the domain (R-08, R-09)",
+          "attempt": 1,
+          "status": "unavailable",
+          "started_at": "2026-12-26T12:00:00Z",
+          "ended_at": "2026-12-26T12:00:00Z",
+          "result_ids": [
+            "ev-013"
+          ],
+          "outcome": "The registration date is not available. The domain's age is unknown."
+        }
+      ],
+      "targets": [
+        {
+          "target_id": "tgt-001",
+          "scope": "url",
+          "masked": "https://bit.ly/qr-demo",
+          "host": "bit.ly",
+          "registrable_domain": "bit.ly"
+        },
+        {
+          "target_id": "tgt-004",
+          "scope": "url",
+          "masked": "https://www.example.org/scholarship",
+          "host": "www.example.org",
+          "registrable_domain": "example.org"
+        }
+      ],
+      "pending_consent": null,
+      "stop_reason": "all_questions_resolved",
+      "coverage": "Complete",
+      "report_available": true
+    }
+  }
+}

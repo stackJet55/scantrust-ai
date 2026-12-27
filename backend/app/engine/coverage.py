@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from app.contracts.evidence import Evidence, TargetScope
+from app.contracts.evidence import Evidence, ReputationResult, TargetScope
 from app.contracts.reports import Coverage, EssentialCheck
 from app.engine.facts import Chain, current_reputation, features_by_target
 from app.engine.scoring import chain_start
@@ -22,6 +22,13 @@ def assess_coverage(
         reputation_reason = "The final address is not confirmed, so it could not be looked up."
     elif lookups:
         reputation_reason = "A current result exists for the exact final address."
+    elif any(
+        e.target_id == chain.final_id and isinstance(e.value, ReputationResult) for e in evidence
+    ):
+        hours = policy.limits.external_evidence_max_age_hours
+        reputation_reason = (
+            f"The only results for the exact final address are older than {hours} hours."
+        )
     else:
         reputation_reason = "No source returned a current result for the exact final address."
     checks = [

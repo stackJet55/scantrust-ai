@@ -1,0 +1,138 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/preview/image",
+    "body": {
+      "multipart/form-data": {
+        "file": "mixed-payment-and-web.png"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "preview_id": "prv-example-010",
+      "input_type": "image",
+      "expires_at": "2026-12-26T12:30:00Z",
+      "candidates": [
+        {
+          "candidate_id": "cnd-01",
+          "type": "payment",
+          "masked_label": "Payment request",
+          "selectable": false,
+          "reason": "Not analyzable. Only http and https addresses can be checked.",
+          "registrable_domain": null,
+          "disclosures": []
+        },
+        {
+          "candidate_id": "cnd-02",
+          "type": "web_url",
+          "masked_label": "https://bit.ly/qr-demo",
+          "selectable": true,
+          "reason": "This address can be checked.",
+          "registrable_domain": "bit.ly",
+          "disclosures": [
+            {
+              "disclosure_id": "dsc-27d73d2ef7b8ca942b92",
+              "disclosure_version": "D1",
+              "check": "dns_resolution",
+              "provider_id": "fixture-dns",
+              "provider_name": "Simulated DNS resolver",
+              "target_scope": "bit.ly",
+              "data_scope": "hostname",
+              "fields": [
+                "host name"
+              ],
+              "purpose": "Find out whether the host exists and is public",
+              "essential": true,
+              "retention_notice": "Simulated provider for testing. Nothing leaves this system.",
+              "simulated": true
+            },
+            {
+              "disclosure_id": "dsc-dd33b5989328b49b7e19",
+              "disclosure_version": "D1",
+              "check": "destination_contact",
+              "provider_id": "destination-site",
+              "provider_name": "The website itself (simulated)",
+              "target_scope": "bit.ly",
+              "data_scope": "exact_url",
+              "fields": [
+                "full address",
+                "server network address",
+                "time of request"
+              ],
+              "purpose": "Follow redirects one step at a time to confirm where the link ends",
+              "essential": true,
+              "retention_notice": "Simulated provider for testing. Nothing leaves this system.",
+              "simulated": true
+            },
+            {
+              "disclosure_id": "dsc-f66dc1f9ac965767b25b",
+              "disclosure_version": "D1",
+              "check": "registration",
+              "provider_id": "fixture-registration",
+              "provider_name": "Simulated registration lookup",
+              "target_scope": "bit.ly",
+              "data_scope": "registrable_domain",
+              "fields": [
+                "registrable domain"
+              ],
+              "purpose": "Find out when the domain was registered",
+              "essential": false,
+              "retention_notice": "Simulated provider for testing. Nothing leaves this system.",
+              "simulated": true
+            },
+            {
+              "disclosure_id": "dsc-7c6ae0bb04275f84d95e",
+              "disclosure_version": "D1",
+              "check": "reputation",
+              "provider_id": "fixture-reputation-a",
+              "provider_name": "Simulated source A",
+              "target_scope": "bit.ly",
+              "data_scope": "exact_url",
+              "fields": [
+                "full address"
+              ],
+              "purpose": "Check whether this exact address is already reported as harmful",
+              "essential": true,
+              "retention_notice": "Simulated provider for testing. Nothing leaves this system.",
+              "simulated": true
+            },
+            {
+              "disclosure_id": "dsc-e65cfc2a70fbedb1af28",
+              "disclosure_version": "D1",
+              "check": "reputation",
+              "provider_id": "fixture-reputation-a-mirror",
+              "provider_name": "Simulated reseller of source A",
+              "target_scope": "bit.ly",
+              "data_scope": "exact_url",
+              "fields": [
+                "full address"
+              ],
+              "purpose": "Check whether this exact address is already reported as harmful",
+              "essential": true,
+              "retention_notice": "Simulated provider for testing. Nothing leaves this system.",
+              "simulated": true
+            },
+            {
+              "disclosure_id": "dsc-0762ac4379f994c54c2c",
+              "disclosure_version": "D1",
+              "check": "reputation",
+              "provider_id": "fixture-reputation-b",
+              "provider_name": "Simulated source B",
+              "target_scope": "bit.ly",
+              "data_scope": "exact_url",
+              "fields": [
+                "full address"
+              ],
+              "purpose": "Check whether this exact address is already reported as harmful",
+              "essential": true,
+              "retention_notice": "Simulated provider for testing. Nothing leaves this system.",
+              "simulated": true
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
