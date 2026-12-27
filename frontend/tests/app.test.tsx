@@ -62,6 +62,20 @@ describe("input", () => {
     expect(screen.getByText("code.png")).toBeInTheDocument();
   });
 
+  test.each([
+    [6_200_000, "too large for this server"],
+    [50_000, "Check your connection"],
+  ])("an upload of %i bytes that gets no answer says why", async (bytes, message) => {
+    fakeBackend({ "POST /preview/image": "offline" });
+    const user = userEvent.setup();
+    render(<App />);
+    const file = new File(["x"], "code.png", { type: "image/png" });
+    Object.defineProperty(file, "size", { value: bytes });
+    await user.upload(screen.getByLabelText(/Choose image/), file);
+    await user.click(screen.getByRole("button", { name: "Show address" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+  });
+
   test("an unreadable image must be uploaded again", async () => {
     fakeBackend({ "POST /preview/image": failure(422, "no_qr_found", "No readable QR code.") });
     const user = userEvent.setup();
